@@ -27,12 +27,12 @@ Organisation-level reusable workflows, Dependabot config and CI standards for `g
 
 ```
 .github/
-├── workflows/
-│   └── ucqcs.yml          # reusable UCQCS workflow (v4.12)
-├── .gitleaks.toml         # Gitleaks config (secrets scan)
-├── STANDARD.md            # UCQCS standard of requirement
-├── README.md              # This file
-└── LICENSE                # MIT
+└── workflows/
+    └── ucqcs.yml          # reusable UCQCS workflow (v4.12)
+.gitleaks.toml             # Gitleaks config (secrets scan) — repo root
+STANDARD.md                # UCQCS standard of requirement — repo root
+README.md                  # This file — repo root
+LICENSE                    # MIT — repo root
 dependabot.yml             # Dependabot config (github-actions, weekly) — repo root
 ```
 

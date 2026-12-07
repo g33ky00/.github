@@ -42,7 +42,7 @@
 
 ## Workflows required per repo
 - `ci-unified.yml` → UCQCS v4.12+ (reusable from g33ky00/.github)
-- `strix-quick.yml` → Strix scan on PR + full report on error
+- `strix-quick.yml` → Strix scan on PR + full report on error (warn, non-blocking)
 - `strix-deep.yml` → weekly Strix scan (Monday 3am)
 - `dependabot.yml` → weekly github-actions updates
 - Each caller repo extends dependabot.yml to its own ecosystems (npm, pip, cargo, go) per its stack.
