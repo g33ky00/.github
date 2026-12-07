@@ -9,14 +9,14 @@
 
 ## 1. Résumé exécutif
 
-La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v4.6 est déployé sur `main` du repo central, les templates (STANDARD.md, .gitleaks.toml, dependabot.yml) sont mis à jour, et le caller `ci-unified.yml` est déployé et mergé dans **23 repos** (main). Aucun échec, aucune modification directe de `main`.
+La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v4.12 est déployé sur `main` du repo central, les templates (STANDARD.md, .gitleaks.toml, dependabot.yml) sont mis à jour, et le caller `ci-unified.yml` est déployé et mergé dans **23 repos** (main). Aucun échec, aucune modification directe de `main`.
 
 ---
 
 ## 2. Ce qui a été fait
 
 ### 2.1 Workflow réutilisable (g33ky00/.github/.github/workflows/ucqcs.yml)
-- **Version** : v4.6 (bump depuis v4.5)
+- **Version** : v4.12 (bump depuis v4.5)
 - **Branche** : `feat/ucqcs-phase1` → mergée dans `main` via PR #1 (squash)
 - **Commit** : `d658ff9` (sur main)
 - **Ajouts Phase 1** :
@@ -28,7 +28,7 @@ La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v
 - **Cache** : activé sur Go, Node, Python, Java, Rust (setup-*)
 
 ### 2.2 Templates (g33ky00/.github)
-- **STANDARD.md** : mis à jour v4.6, ajout outils OSS, limitations GitHub gratuit, calendrier 4 niveaux
+- **STANDARD.md** : mis à jour v4.12, ajout outils OSS, limitations GitHub gratuit, calendrier 4 niveaux
 - **.gitleaks.toml** : allowlist enrichie (PostHog public keys, test fixtures, regex whsec_*)
 - **dependabot.yml** : weekly github-actions, open-pull-requests-limit 10
 
@@ -67,7 +67,7 @@ La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v
 
 ### 2.5 Skill UCQCS mis à jour
 - Fichier : `/home/g33ky/.hermes/profiles/dev/skills/devops/ucqcs/SKILL.md`
-- Ajout : section "Architecture (v4.6 update)" avec Phase 1 additions et limitations GitHub gratuit
+- Ajout : section "Architecture (v4.12 update)" avec Phase 1 additions et limitations GitHub gratuit
 - Version skill : 1.10.0 (inchangée, contenu mis à jour)
 
 ---
@@ -97,7 +97,7 @@ La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v
 ### Phase 3 — Reactivate (priorité moyenne)
 1. Retirer `continue-on-error` des checks une fois tout vert.
 2. Rendre les checks bloquants.
-3. Bumper le tag reusable (v4.6 → v4.7).
+3. Bumper le tag reusable (v4.12 → v4.7).
 4. Mettre à jour les callers.
 
 ### Phase 4 — Raise bar (priorité basse)
@@ -174,7 +174,7 @@ gh pr create --base main --head fix/ucqcs-phase2
 | Échecs | 0 |
 | PRs mergées | 24 (1 central + 23 repos) |
 | Branches supprimées | 24 |
-| Version UCQCS | v4.6 |
+| Version UCQCS | v4.12 |
 | Outils OSS ajoutés | Semgrep CE, Strix quick |
 
 ---
