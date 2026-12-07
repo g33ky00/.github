@@ -31,6 +31,4 @@ paths = [
   '''example''',
   '''fixture''',
 ]
-regexes = [
-  '''whsec_NsNZNMSnWVPLt8GErz3SVZ97pWu8eb6D''',
-]
+regexes = []
