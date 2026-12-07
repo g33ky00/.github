@@ -9,7 +9,7 @@ Reusable workflows and CI standards for the `g33ky00` GitHub organisation.
 ```yaml
 jobs:
   ci:
-    uses: g33ky00/.github/.github/workflows/ucqcs.yml@v4.8
+    uses: g33ky00/.github/.github/workflows/ucqcs.yml@v4.12
     secrets: inherit
 ```
 
