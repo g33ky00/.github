@@ -45,6 +45,7 @@
 - `strix-quick.yml` → Strix scan on PR + full report on error
 - `strix-deep.yml` → weekly Strix scan (Monday 3am)
 - `dependabot.yml` → weekly github-actions updates
+- Each caller repo extends dependabot.yml to its own ecosystems (npm, pip, cargo, go) per its stack.
 
 ## GitHub free tier limitations (private repos)
 - No SARIF upload (GHAS paid) → use $GITHUB_STEP_SUMMARY + ::error:: + artifacts
