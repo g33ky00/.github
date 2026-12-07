@@ -56,11 +56,11 @@ jobs:
           if [ -f .gitleaks.toml ]; then CFG="--config .gitleaks.toml"; else CFG=""; fi
           /tmp/gitleaks detect --source . $CFG --report-format json --report-path gitleaks-report.json || true
           if [ -f gitleaks-report.json ] && [ "$(cat gitleaks-report.json)" != "[]" ]; then
-            echo "❌ Secrets détectés" >> .secrets-results.txt
+            echo "❌ Secrets detected" >> .secrets-results.txt
             cat gitleaks-report.json >> .secrets-results.txt
             exit 1
           fi
-          echo "✅ Aucun secret détecté" 
+          echo "✅ No secrets detected" 
       - id: summary
         if: always()
         run: |
@@ -70,7 +70,7 @@ jobs:
             DETAILS=$(cat .secrets-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "secrets_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "secrets_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "secrets_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   readme-check:
@@ -109,9 +109,9 @@ jobs:
         run: |
           BADGES=$(grep -cE 'https://img\.shields\.io/badge|https://badge\.fury\.io|https://codecov\.io|https://github\.com/.*/actions/workflows' README.md)
           if [ "$BADGES" -ge 1 ]; then
-            echo "✅ $BADGES badge(s) détecté(s)"
+            echo "✅ $BADGES badge(s) detected"
           else
-            echo "⚠️ Aucun badge trouvé (non-bloquant)" >> .readme-results.txt
+            echo "⚠️ No badges found (non-blocking)" >> .readme-results.txt
             echo "BADGES_MISSING=true" >> .readme-results.txt
           fi
 
@@ -121,18 +121,18 @@ jobs:
           # Supprimer les blocs de code (multilignes + inline) avant analyse
           NO_CODE=$(sed '/^```/,/^```/d; s/`[^`]*`//g' README.md)
           if echo "$NO_CODE" | grep -vE 'https?://|github\.com|shields\.io|badge|codecov' | grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'; then
-            echo "⚠️ Adresse IP détectée → déplacer vers DEPLOYMENT.md" >> .readme-results.txt
+            echo "⚠️ IP address detected → move to DEPLOYMENT.md" >> .readme-results.txt
             ISSUES=$((ISSUES + 1))
           fi
           if echo "$NO_CODE" | grep -qE '(/etc/|/var/www/|/home/|/opt/|/usr/local/|/srv/)[^ ]+'; then
-            echo "⚠️ Chemin serveur détecté → déplacer vers DEPLOYMENT.md" >> .readme-results.txt
+            echo "⚠️ Server path detected → move to DEPLOYMENT.md" >> .readme-results.txt
             ISSUES=$((ISSUES + 1))
           fi
           if [ $ISSUES -gt 0 ]; then
             echo "RUNBOOK_DETECTED=true" >> .readme-results.txt
-            echo "⚠️ $ISSUES indicateur(s) de runbook dans README (non-bloquant)"
+            echo "⚠️ $ISSUES runbook indicator(s) in README (non-blocking)"
           else
-            echo "✅ Pas de contenu d'exploitation détecté"
+            echo "✅ No operational content detected"
           fi
 
       - name: Structure matches reality
@@ -217,7 +217,7 @@ jobs:
             DETAILS=$(cat .readme-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "readme_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "readme_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "readme_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   go-checks:
@@ -311,7 +311,7 @@ jobs:
         run: |
           set +e
           go test -bench=. -run='^$' ./... 2>&1 | tee -a .go-results.txt
-          echo "✅ Benchmarks exécutés (non-bloquant)"
+          echo "✅ Benchmarks executed (non-blocking)"
       - id: summary
         if: always()
         run: |
@@ -321,7 +321,7 @@ jobs:
             DETAILS=$(cat .go-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "go_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "go_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "go_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   node-checks:
@@ -353,6 +353,7 @@ jobs:
       - name: ESLint
         run: |
           set +e
+          npm install --save-dev eslint-plugin-security 2>/dev/null || true
           OUTPUT=$(npx eslint . --max-warnings=0 --ignore-pattern 'node_modules/' --ignore-pattern 'dist/' --ignore-pattern 'build/' --plugin security 2>&1)
           EXIT_CODE=$?
           set -e
@@ -392,7 +393,7 @@ jobs:
             DETAILS=$(cat .node-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "node_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "node_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "node_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   typescript-checks:
@@ -411,7 +412,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Type Check
         run: |
           set +e
@@ -432,7 +434,7 @@ jobs:
             DETAILS=$(cat .ts-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "ts_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "ts_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "ts_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   python-checks:
@@ -520,14 +522,14 @@ jobs:
           pip3 install pytest 2>/dev/null || true
           pip3 install pytest-benchmark 2>/dev/null || true
           pip3 install pytest-cov 2>/dev/null || true
-          OUTPUT=$(python3 -m pytest --benchmark-disable --cov=. --cov-report=term-missing 2>&1)
+          OUTPUT=$(python3 -m pytest --benchmark-disable --cov=. --cov-report=term-missing --cov-report=json 2>&1)
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
             echo "⚠️ pytest: $OUTPUT" >> .python-results.txt
             echo "TEST_WARN=true" >> .python-results.txt
           fi
-          COV=$(echo "$OUTPUT" | grep -oE 'TOTAL[^0-9]*[0-9]+' | grep -oE '[0-9]+$' | head -1)
+          COV=$(python3 -c "import json;print(json.load(open('coverage.json'))['totals']['percent_covered'])" 2>/dev/null)
           echo "Python coverage: ${COV}%"
           if [ -n "$COV" ] && awk "BEGIN {exit !($COV < 60)}"; then
             echo "❌ Coverage ${COV}% < 60%" >> .python-results.txt
@@ -541,7 +543,7 @@ jobs:
           else
             python3 -m pytest --benchmark-only 2>&1 | tee -a .python-results.txt || true
           fi
-          echo "✅ Benchmarks exécutés (non-bloquant)"
+          echo "✅ Benchmarks executed (non-blocking)"
       - id: summary
         if: always()
         run: |
@@ -551,7 +553,7 @@ jobs:
             DETAILS=$(cat .python-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "python_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "python_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "python_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   php-checks:
@@ -615,7 +617,7 @@ jobs:
             DETAILS=$(cat .php-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "php_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "php_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "php_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   rust-checks:
@@ -685,7 +687,7 @@ jobs:
             DETAILS=$(cat .rust-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "rust_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "rust_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "rust_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   powershell-checks:
@@ -737,7 +739,7 @@ jobs:
             DETAILS=$(cat .ps-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "ps_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "ps_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "ps_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   java-checks:
@@ -791,7 +793,7 @@ jobs:
             DETAILS=$(cat .java-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "java_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "java_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "java_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   ruby-checks:
@@ -842,7 +844,7 @@ jobs:
             DETAILS=$(cat .ruby-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
             echo "ruby_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "ruby_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "ruby_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
 
@@ -902,7 +904,7 @@ jobs:
             DETAILS=$(cat .license-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
             echo "license_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "license_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "license_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
 
@@ -933,7 +935,7 @@ jobs:
             DETAILS=$(cat .md-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
             echo "md_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "md_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "md_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   semgrep-checks:
@@ -953,12 +955,13 @@ jobs:
       - name: Semgrep scan
         run: |
           set +e
-          semgrep --config p/owasp-top-ten --timeout 300 --json . > semgrep-report.json 2>&1
+          semgrep --config p/owasp-top-ten --error --timeout 300 --json . > semgrep-report.json 2>&1
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "⚠️ semgrep: findings detected" >> .semgrep-results.txt
-            echo "SEMGREP_WARN=true" >> .semgrep-results.txt
+            echo "❌ semgrep: findings detected" >> .semgrep-results.txt
+            echo "SEMGREP_FAIL=true" >> .semgrep-results.txt
+            exit 1
           fi
           if [ -f semgrep-report.json ]; then
             cat semgrep-report.json >> .semgrep-results.txt
@@ -972,7 +975,7 @@ jobs:
             DETAILS=$(cat .semgrep-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
             echo "semgrep_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "semgrep_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "semgrep_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   strix-quick:
@@ -997,11 +1000,6 @@ jobs:
           set +e
           strix --model "$MODEL" --quick . 2>&1 | tee .strix-results.txt
           EXIT_CODE=${PIPESTATUS[0]}
-          if [ $EXIT_CODE -ne 0 ]; then
-            echo "⚠️ strix primary model failed, retrying with fallback" >> .strix-results.txt
-            strix --model "openai/poolside/laguna-s-2.1:free" --quick . 2>&1 | tee -a .strix-results.txt || true
-          fi
-          EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
             echo "⚠️ strix: issues found" >> .strix-results.txt
@@ -1016,7 +1014,7 @@ jobs:
             DETAILS=$(cat .strix-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
             echo "strix_details=$DETAILS" >> $GITHUB_OUTPUT
           else
-            echo "strix_details=Aucun problème détecté" >> $GITHUB_OUTPUT
+            echo "strix_details=No issues detected" >> $GITHUB_OUTPUT
           fi
 
   ci-summary:
@@ -1136,20 +1134,20 @@ jobs:
           echo ""
           
           if [ $FAILED -eq 0 ]; then
-            echo "🎉 RÉSULTAT : TOUTES LES VÉRIFICATIONS ONT RÉUSSI"
+            echo "🎉 RESULT: ALL CHECKS PASSED"
             echo ""
-            echo "Aucun problème détecté. Le code est conforme aux standards UCQCS."
+            echo "No issues detected. Code complies with UCQCS standards."
           else
-            echo "🚨 RÉSULTAT : $FAILED VÉRIFICATION(S) EN ÉCHEC"
+            echo "🚨 RESULT: $FAILED CHECK(S) FAILED"
             echo ""
-            echo "Les contrôles ci-dessus ont échoué. Consultez les logs détaillés"
-            echo "de chaque job pour identifier les actions correctives nécessaires."
+            echo "The checks above failed. See detailed logs"
+            echo "of each job to identify required corrective actions."
           fi
           
           echo ""
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo ""
-          echo "Stack détecté :"
+          echo "Stack detected :"
           echo "  Go:          ${{ needs.detect.outputs.has_go }}"
           echo "  Node.js:     ${{ needs.detect.outputs.has_node }}"
           echo "  Python:      ${{ needs.detect.outputs.has_python }}"
@@ -1162,13 +1160,13 @@ jobs:
           
           echo ""
           echo "Généré le : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "UCQCS v4.8 — Unified Code Quality Control System"
+          echo "UCQCS v4.12 — Unified Code Quality Control System"
           if [ $FAILED -gt 0 ]; then exit 1; fi
           
           # Write to GitHub Step Summary
           cat >> $GITHUB_STEP_SUMMARY << 'EOF'
           
-          ## 📊 UCQCS — Rapport de Validation
+          ## 📊 UCQCS — Validation Report
           
           EOF
           
@@ -1206,9 +1204,9 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           
           if [ $FAILED -eq 0 ]; then
-            echo "**RÉSULTAT : ✅ TOUTES LES VÉRIFICATIONS ONT RÉUSSI**" >> $GITHUB_STEP_SUMMARY
+            echo "**RESULT: ✅ ALL CHECKS PASSED**" >> $GITHUB_STEP_SUMMARY
           else
-            echo "**RÉSULTAT : ❌ $FAILED VÉRIFICATION(S) EN ÉCHEC**" >> $GITHUB_STEP_SUMMARY
+            echo "**RESULT: ❌ $FAILED CHECK(S) FAILED**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "Consultez les logs détaillés pour identifier les actions correctives." >> $GITHUB_STEP_SUMMARY
+            echo "See detailed logs to identify corrective actions." >> $GITHUB_STEP_SUMMARY
           fi

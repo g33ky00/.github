@@ -20,7 +20,7 @@ La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v
 - **Branche** : `feat/ucqcs-phase1` → mergée dans `main` via PR #1 (squash)
 - **Commit** : `d658ff9` (sur main)
 - **Ajouts Phase 1** :
-  - `concurrency: group: ${{ github.repository }}-ucqcs`, `cancel-in-progress: false`
+  - `concurrency: group: ${{ github.repository }}-ucqcs`, `cancel-in-progress: true`
   - Job `semgrep-checks` — Semgrep CE (OSS, 30+ langages), alternative à CodeQL sur repos privés
   - Job `strix-quick` — PR-only, modèle `openai/poolside/laguna-s-2.1:free` (cost=0), blocage en étape finale
   - `ci-summary` mis à jour (besoins + verdicts pour les 2 nouveaux jobs)
@@ -97,7 +97,7 @@ La Phase 1 de consolidation UCQCS est **terminée**. Le workflow réutilisable v
 ### Phase 3 — Reactivate (priorité moyenne)
 1. Retirer `continue-on-error` des checks une fois tout vert.
 2. Rendre les checks bloquants.
-3. Bumper le tag reusable (v4.12 → v4.7).
+3. Bumper le tag reusable (v4.12 → v4.13).
 4. Mettre à jour les callers.
 
 ### Phase 4 — Raise bar (priorité basse)
