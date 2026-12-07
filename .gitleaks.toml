@@ -31,6 +31,4 @@ paths = [
   '''example''',
   '''fixture''',
 ]
-regexes = [
-  '''***REMOVED***''',
-]
+regexes = []

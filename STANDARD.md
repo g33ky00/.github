@@ -1,52 +1,53 @@
-# Standard d'exigence — UCQCS v4.8 (Unified Code Quality Control System)
+# Requirement Standard — UCQCS v4.12 (Unified Code Quality Control System)
 
-> UCQCS et CI Unified sont une seule et même chose : le workflow réutilisable `g33ky00/.github/.github/workflows/ucqcs.yml` est le moteur UCQCS, et le caller dans chaque repo s'appelle `ci-unified.yml`. Les deux termes sont interchangeables.
+> UCQCS and CI Unified are one and the same: the reusable workflow `g33ky00/.github/.github/workflows/ucqcs.yml` is the UCQCS engine, and the caller in each repo is named `ci-unified.yml`. The two terms are interchangeable.
 
-## Principes fondamentaux
-- **Langue** : l'anglais est utilisé absolument partout dans les écrits sur GitHub (README, commits, issues, PRs, workflows, documentation).
-- **About** : le bloc "About" de chaque projet doit être dûment complété (description, topics, homepage).
-- **Licences** : dépôts privés → GNU Affero General Public License v3 (AGPL-3.0) ; dépôts publics → MIT License.
-- **Forks** : les dépôts de type "fork" ne sont PAS traités par UCQCS (nous n'en sommes pas responsables). Ils sont exclus de la flotte UCQCS.
-- **Terminologie** : UCQCS = CI Unified. Aucune confusion tolérée entre les deux termes.
-## Niveau de sécurité (bloquant)
-- **Secrets scan** (gitleaks) : aucun secret en clair dans le code ou l'historique
-- **SAST** (Semgrep CE sur tous les repos + Strix quick sur PR) : aucun finding critique/high
-- **Dépendances** : aucune CVE critique non corrigée (Dependabot)
-- **Outils gratuits OSS** : gitleaks, Semgrep CE, bandit, gosec, brakeman, phpstan, cargo audit, bundler-audit, pip-audit, npm audit
+## Fundamental principles
+- **Language**: English is used absolutely everywhere in GitHub writings (README, commits, issues, PRs, workflows, documentation).
+- **About**: the "About" block of every project must be duly completed (description, topics, homepage).
+- **Licenses**: private repositories → GNU Affero General Public License v3 (AGPL-3.0); public repositories → MIT License.
+- **Forks**: repositories of type "fork" are NOT processed by UCQCS (we are not responsible for them). They are excluded from the UCQCS fleet.
+- **Terminology**: UCQCS = CI Unified. No confusion tolerated between the two terms.
 
-## Niveau de compliance rédactionnelle (bloquant)
-- README.md avec sections : About, Structure, Stack, Contributing, License
-- Badge CI shields.io
-- Pas d'IP, chemins serveur, ou secrets dans le README
-- Versions cohérentes (README = package.json/go.mod/etc.)
-- Fichiers référencés existent localement
-- Fichier LICENSE présent si référencé
+## Security level (blocking)
+- **Secrets scan** (gitleaks): no secret in clear text in code or history
+- **SAST** (Semgrep CE on all repos + Strix quick on PR): no critical/high finding
+- **Dependencies**: no unpatched critical CVE (Dependabot)
+- **Free OSS tools**: gitleaks, Semgrep CE, bandit, gosec, brakeman, phpstan, cargo audit, bundler-audit, pip-audit, npm audit
 
-## Niveau de qualité de code (progressif)
-- Formatage : gofmt, ruff format, cargo fmt, prettier (bloquant)
-- Linting : eslint, ruff check, golangci-lint (bloquant)
-- Type checking : tsc --noEmit, mypy (bloquant)
-- Vulnérabilités dépendances : npm audit, pip-audit, cargo audit (bloquant)
-- SAST multi-langage : Semgrep CE (30+ langages, gratuit, remplace CodeQL sur privés)
+## Editorial compliance level (blocking)
+- README.md with sections: About, Structure, Stack, Contributing, License
+- CI shields.io badge
+- No IP, server paths, or secrets in the README
+- Consistent versions (README = package.json/go.mod/etc.)
+- Referenced files exist locally
+- LICENSE file present if referenced
 
-## Niveau de tests (progressif)
-- Tests unitaires exécutés sur chaque PR
-- Couverture minimale : 60% (objectif 80%)
+## Code quality level (progressive)
+- Formatting: gofmt, ruff format, cargo fmt, prettier (blocking)
+- Linting: eslint, ruff check, golangci-lint (blocking)
+- Type checking: tsc --noEmit, mypy (blocking)
+- Dependency vulnerabilities: npm audit, pip-audit, cargo audit (blocking)
+- Multi-language SAST: Semgrep CE (30+ languages, free, replaces CodeQL on private repos)
 
-## Calendrier d'implémentation
-- **Niveau 1** : GO immédiat (secrets, CVE critiques, formatage, build, Semgrep, Strix quick)
-- **Niveau 2** : J+15 (linting, type checking, Strix quick, couverture 60%)
-- **Niveau 3** : J+45 (couverture 80%, Strix deep, documentation)
-- **Niveau 4** : J+60 (couverture 90%, performance benchmarks)
+## Test level (progressive)
+- Unit tests executed on every PR
+- Minimum coverage: 60% (target 80%)
 
-## Workflows requis par repo
-- `ci-unified.yml` → UCQCS v4.8+ (reusable depuis g33ky00/.github)
-- `strix-quick.yml` → Strix scan sur PR + rapport complet sur erreur
-- `strix-deep.yml` → Strix scan hebdomadaire (lundi 3h)
-- `dependabot.yml` → mises à jour hebdomadaires github-actions
+## Implementation schedule
+- **Level 1**: immediate GO (secrets, critical CVEs, formatting, build, Semgrep, Strix quick)
+- **Level 2**: D+15 (linting, type checking, Strix quick, 60% coverage)
+- **Level 3**: D+45 (80% coverage, Strix deep, documentation)
+- **Level 4**: D+60 (90% coverage, performance benchmarks)
 
-## Limitations GitHub gratuit (repos privés)
-- Pas de SARIF upload (GHAS payant) → utiliser $GITHUB_STEP_SUMMARY + ::error:: + artifacts
-- Pas de CodeQL (GHAS payant) → Semgrep CE
-- Pas de branch protection (Pro payant) → gérer manuellement
-- 2 000 min/mois, 20 jobs concurrents, 6 h max/job, 10 Go cache/repo
+## Workflows required per repo
+- `ci-unified.yml` → UCQCS v4.12+ (reusable from g33ky00/.github)
+- `strix-quick.yml` → Strix scan on PR + full report on error
+- `strix-deep.yml` → weekly Strix scan (Monday 3am)
+- `dependabot.yml` → weekly github-actions updates
+
+## GitHub free tier limitations (private repos)
+- No SARIF upload (GHAS paid) → use $GITHUB_STEP_SUMMARY + ::error:: + artifacts
+- No CodeQL (GHAS paid) → Semgrep CE
+- No branch protection (Pro paid) → manage manually
+- 2,000 min/month, 20 concurrent jobs, 6 h max/job, 10 GB cache/repo
