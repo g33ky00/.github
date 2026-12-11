@@ -56,3 +56,7 @@
 ## Documentation obligatoire
 
 Chaque dépôt doit contenir `docs/INSTALLATION.md` et `docs/USAGE.md`. Contrôlé par UCQCS (job `docs-check`, bloquant).
+
+## Langue
+
+Toute la documentation déposée sur GitHub DOIT être rédigée en anglais (README, INSTALLATION.md, USAGE.md, STANDARD.md, workflows, commits, issues, PRs).
