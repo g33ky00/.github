@@ -1106,13 +1106,87 @@ jobs:
             echo "docs_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
+  phase2-checks:
+    name: Phase 2 Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          npm install -g jscpd knip @stoplight/spectral-cli
+          pip install radon vulture --break-system-packages
+          go install golang.org/x/tools/cmd/deadcode@latest
+          go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
+      - name: Run
+        run: |
+          set -e
+          jscpd .
+          radon cc . -nc
+          gocyclo -over 15 .
+          knip
+          vulture .
+          deadcode ./...
+          spectral lint .
+
+  phase3-checks:
+    name: Phase 3 Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq trivy terraform 2>/dev/null || true
+          pip install checkov --break-system-packages
+          wget -q https://github.com/aquasecurity/tfsec/releases/latest/download/tfsec-linux-amd64 -O /usr/local/bin/tfsec && chmod +x /usr/local/bin/tfsec
+          wget -q https://github.com/anchore/syft/releases/latest/download/syft_linux_amd64.tar.gz -O /tmp/syft.tar.gz && tar -xzf /tmp/syft.tar.gz -C /usr/local/bin syft
+          wget -q https://github.com/anchore/grype/releases/latest/download/grype_linux_amd64.tar.gz -O /tmp/grype.tar.gz && tar -xzf /tmp/grype.tar.gz -C /usr/local/bin grype
+      - name: Run
+        run: |
+          set -e
+          trivy fs .
+          checkov -d .
+          tfsec .
+          syft .
+          grype .
+
+  phase4-checks:
+    name: Phase 4 Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          npm install -g @axe-core/cli pa11y lighthouse graphql-schema-linter
+      - name: Run
+        run: |
+          set -e
+          axe .
+          pa11y .
+          lighthouse . --output json
+          graphql-schema-linter .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+
   ci-summary:
     name: CI Summary
     # !cancelled() (et non le success() implicite) : le gate s'exécute même si des jobs
     # needs ont échoué ou ont été skippés. Sans cela il est skippé, et un check requis
     # skippé est traité comme réussi par GitHub.
     if: ${{ !cancelled() }}
-    needs: [detect, secrets-scan, readme-check, docs-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick]
+    needs: [detect, secrets-scan, readme-check, docs-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick, phase2-checks, phase3-checks, phase4-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
