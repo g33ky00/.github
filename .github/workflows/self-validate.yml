@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           . .github/tool-versions.env
           go install "github.com/suzuki-shunsuke/pinact/v5/cmd/pinact@${PINACT_VERSION}"
-          "$(go env GOPATH)/bin/pinact" run --verify .github/workflows/
+          "$(go env GOPATH)/bin/pinact" run --verify .github/workflows/*.yml
 
   yamllint:
     name: yamllint
