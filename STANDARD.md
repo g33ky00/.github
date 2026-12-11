@@ -52,3 +52,7 @@
 - No CodeQL (GHAS paid) → Semgrep CE
 - No branch protection (Pro paid) → manage manually
 - 2,000 min/month, 20 concurrent jobs, 6 h max/job, 10 GB cache/repo
+
+## Documentation obligatoire
+
+Chaque dépôt doit contenir `docs/INSTALLATION.md` et `docs/USAGE.md`. Contrôlé par UCQCS (job `docs-check`, bloquant).
