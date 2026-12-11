@@ -31,15 +31,15 @@ jobs:
           persist-credentials: false
       - id: detect
         run: |
-          [ -f go.mod ] && echo "has_go=true" >> $GITHUB_OUTPUT || echo "has_go=false" >> $GITHUB_OUTPUT
-          [ -f package.json ] && echo "has_node=true" >> $GITHUB_OUTPUT || echo "has_node=false" >> $GITHUB_OUTPUT
-          ([ -f requirements.txt ] || [ -f pyproject.toml ]) && echo "has_python=true" >> $GITHUB_OUTPUT || echo "has_python=false" >> $GITHUB_OUTPUT
-          find . -maxdepth 3 -name "*.php" -not -path "./.git/*" -not -path "./vendor/*" -not -path "./node_modules/*" 2>/dev/null | head -1 | grep -q . && echo "has_php=true" >> $GITHUB_OUTPUT || echo "has_php=false" >> $GITHUB_OUTPUT
-          [ -f Cargo.toml ] && echo "has_rust=true" >> $GITHUB_OUTPUT || echo "has_rust=false" >> $GITHUB_OUTPUT
-          find . -maxdepth 3 \( -name "*.ps1" -o -name "*.psm1" -o -name "*.psd1" \) 2>/dev/null | head -1 | grep -q . && echo "has_powershell=true" >> $GITHUB_OUTPUT || echo "has_powershell=false" >> $GITHUB_OUTPUT
-          [ -f tsconfig.json ] && echo "has_typescript=true" >> $GITHUB_OUTPUT || echo "has_typescript=false" >> $GITHUB_OUTPUT
-          find . -maxdepth 3 \( -name "pom.xml" -o -name "build.gradle" -o -name "*.java" \) 2>/dev/null | head -1 | grep -q . && echo "has_java=true" >> $GITHUB_OUTPUT || echo "has_java=false" >> $GITHUB_OUTPUT
-          find . -maxdepth 3 \( -name "Gemfile" -o -name "*.rb" \) 2>/dev/null | head -1 | grep -q . && echo "has_ruby=true" >> $GITHUB_OUTPUT || echo "has_ruby=false" >> $GITHUB_OUTPUT
+          [ -f go.mod ] && echo "has_go=true" >> "$GITHUB_OUTPUT" || echo "has_go=false" >> "$GITHUB_OUTPUT"
+          [ -f package.json ] && echo "has_node=true" >> "$GITHUB_OUTPUT" || echo "has_node=false" >> "$GITHUB_OUTPUT"
+          ([ -f requirements.txt ] || [ -f pyproject.toml ]) && echo "has_python=true" >> "$GITHUB_OUTPUT" || echo "has_python=false" >> "$GITHUB_OUTPUT"
+          find . -maxdepth 3 -name "*.php" -not -path "./.git/*" -not -path "./vendor/*" -not -path "./node_modules/*" 2>/dev/null | head -1 | grep -q . && echo "has_php=true" >> "$GITHUB_OUTPUT" || echo "has_php=false" >> "$GITHUB_OUTPUT"
+          [ -f Cargo.toml ] && echo "has_rust=true" >> "$GITHUB_OUTPUT" || echo "has_rust=false" >> "$GITHUB_OUTPUT"
+          find . -maxdepth 3 \( -name "*.ps1" -o -name "*.psm1" -o -name "*.psd1" \) 2>/dev/null | head -1 | grep -q . && echo "has_powershell=true" >> "$GITHUB_OUTPUT" || echo "has_powershell=false" >> "$GITHUB_OUTPUT"
+          [ -f tsconfig.json ] && echo "has_typescript=true" >> "$GITHUB_OUTPUT" || echo "has_typescript=false" >> "$GITHUB_OUTPUT"
+          find . -maxdepth 3 \( -name "pom.xml" -o -name "build.gradle" -o -name "*.java" \) 2>/dev/null | head -1 | grep -q . && echo "has_java=true" >> "$GITHUB_OUTPUT" || echo "has_java=false" >> "$GITHUB_OUTPUT"
+          find . -maxdepth 3 \( -name "Gemfile" -o -name "*.rb" \) 2>/dev/null | head -1 | grep -q . && echo "has_ruby=true" >> "$GITHUB_OUTPUT" || echo "has_ruby=false" >> "$GITHUB_OUTPUT"
 
   secrets-scan:
     name: Secrets Scan
@@ -83,12 +83,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "secrets_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "secrets_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .secrets-results.txt ]; then
             DETAILS=$(cat .secrets-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "secrets_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "secrets_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "secrets_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "secrets_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   readme-check:
@@ -228,16 +228,16 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "readme_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "readme_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .readme-results.txt ] && grep -q "❌" .readme-results.txt; then
             DETAILS=$(cat .readme-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "readme_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "readme_details=$DETAILS" >> "$GITHUB_OUTPUT"
             exit 1
           elif [ -f .readme-results.txt ]; then
             DETAILS=$(cat .readme-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "readme_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "readme_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "readme_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "readme_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   go-checks:
@@ -339,12 +339,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "go_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "go_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .go-results.txt ]; then
             DETAILS=$(cat .go-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "go_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "go_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "go_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "go_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   node-checks:
@@ -413,12 +413,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "node_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "node_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .node-results.txt ]; then
             DETAILS=$(cat .node-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "node_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "node_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "node_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "node_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   typescript-checks:
@@ -456,12 +456,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "ts_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "ts_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ts-results.txt ]; then
             DETAILS=$(cat .ts-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "ts_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "ts_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "ts_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "ts_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   python-checks:
@@ -577,12 +577,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "python_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "python_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .python-results.txt ]; then
             DETAILS=$(cat .python-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "python_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "python_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "python_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "python_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   php-checks:
@@ -643,12 +643,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "php_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "php_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .php-results.txt ]; then
             DETAILS=$(cat .php-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "php_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "php_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "php_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "php_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   rust-checks:
@@ -715,12 +715,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "rust_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "rust_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .rust-results.txt ]; then
             DETAILS=$(cat .rust-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "rust_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "rust_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "rust_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "rust_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   powershell-checks:
@@ -769,12 +769,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "ps_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "ps_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ps-results.txt ]; then
             DETAILS=$(cat .ps-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "ps_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "ps_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "ps_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "ps_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   java-checks:
@@ -825,12 +825,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "java_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "java_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .java-results.txt ]; then
             DETAILS=$(cat .java-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "java_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "java_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "java_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "java_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   ruby-checks:
@@ -878,12 +878,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "ruby_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "ruby_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ruby-results.txt ]; then
             DETAILS=$(cat .ruby-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
-            echo "ruby_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "ruby_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "ruby_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "ruby_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
 
@@ -940,12 +940,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "license_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "license_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .license-results.txt ]; then
             DETAILS=$(cat .license-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
-            echo "license_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "license_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "license_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "license_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
 
@@ -973,12 +973,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "md_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "md_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .md-results.txt ]; then
             DETAILS=$(cat .md-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
-            echo "md_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "md_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "md_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "md_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   semgrep-checks:
@@ -1015,12 +1015,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "semgrep_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "semgrep_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .semgrep-results.txt ]; then
             DETAILS=$(cat .semgrep-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
-            echo "semgrep_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "semgrep_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "semgrep_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "semgrep_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   strix-quick:
@@ -1056,12 +1056,12 @@ jobs:
         if: always()
         run: |
           RESULT="${{ job.status }}"
-          echo "strix_result=$RESULT" >> $GITHUB_OUTPUT
+          echo "strix_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .strix-results.txt ]; then
             DETAILS=$(cat .strix-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
-            echo "strix_details=$DETAILS" >> $GITHUB_OUTPUT
+            echo "strix_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
-            echo "strix_details=No issues detected" >> $GITHUB_OUTPUT
+            echo "strix_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
   ci-summary:
