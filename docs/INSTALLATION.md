@@ -1,12 +1,12 @@
 # Installation — UCQCS (g33ky00/.github)
 
-## Prérequis
-- Dépôt GitHub public `g33ky00/.github` (host reusable workflow).
-- Token avec scope `repo` pour modifications metadata.
+## Prerequisites
+- Public GitHub repository `g33ky00/.github` (reusable workflow host).
+- Token with `repo` scope for metadata changes.
 
-## Installation du workflow réutilisable
-1. Le workflow `ucqcs.yml` est déjà présent dans `.github/workflows/`.
-2. Dans chaque dépôt cible, créer `.github/workflows/ci-unified.yml` :
+## Installing the reusable workflow
+1. The `ucqcs.yml` workflow already exists under `.github/workflows/`.
+2. In each target repository, create `.github/workflows/ci-unified.yml`:
 
 ```yaml
 jobs:
@@ -15,12 +15,12 @@ jobs:
     secrets: inherit
 ```
 
-3. Pousser et vérifier le run.
+3. Push and verify the run.
 
-## Mise à jour
-- Bumper le tag `v4.13` si modification du workflow.
-- Mettre à jour README/STANDARD dans le même commit.
+## Updating
+- Bump the `v4.13` tag when modifying the workflow.
+- Update README/STANDARD in the same commit.
 
-## Vérification
+## Verification
 - `gh run list --repo g33ky00/<repo> --limit 5`
 - `gh api repos/g33ky00/<repo>/actions/runs/<id>/jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'`

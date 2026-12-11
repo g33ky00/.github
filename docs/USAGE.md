@@ -1,23 +1,23 @@
 # Usage — UCQCS
 
-## Objectif
-UCQCS est le contrôleur de norme et sécurité pour tous les dépôts de la flotte `g33ky00`.
+## Purpose
+UCQCS is the standard and security controller for all repositories in the `g33ky00` fleet.
 
-## Utilisation
-- Chaque dépôt appelle le workflow réutilisable via `ci-unified.yml`.
-- Le job `ci-summary` consolide les résultats.
-- Les jobs sont bloquants selon leur type (`always`, `eco`, `pr`).
+## Usage
+- Each repository calls the reusable workflow via `ci-unified.yml`.
+- The `ci-summary` job consolidates results.
+- Jobs are blocking according to their type (`always`, `eco`, `pr`).
 
-## Conformité README
-- Sections requises : `## About`, `## Structure`, `## Stack`, `## Contributing`/`## Contribution`, `## License`.
-- Badge shields.io obligatoire.
-- Version README alignée avec `package.json`/`go.mod`.
+## README Compliance
+- Required sections: `## About`, `## Structure`, `## Stack`, `## Contributing`/`## Contribution`, `## License`.
+- shields.io badge mandatory.
+- README version aligned with `package.json`/`go.mod`.
 
-## Documentation obligatoire
+## Mandatory documentation
 - `docs/INSTALLATION.md`
 - `docs/USAGE.md`
 
-## Dépannage
-- Échec actionlint/shellcheck : corriger le shell dans le workflow.
-- VERSIONS_MISMATCH : aligner la version README avec le manifeste.
-- Secrets détectés : allowlist ciblée dans `.gitleaks.toml`.
+## Troubleshooting
+- actionlint/shellcheck failure: fix the shell in the workflow.
+- VERSIONS_MISMATCH: align README version with the manifest.
+- Secrets detected: targeted allowlist in `.gitleaks.toml`.
