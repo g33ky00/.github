@@ -11,14 +11,14 @@
 ```yaml
 jobs:
   ci:
-    uses: g33ky00/.github/.github/workflows/ucqcs.yml@v4.13
+    uses: g33ky00/.github/.github/workflows/ucqcs.yml@v4.14
     secrets: inherit
 ```
 
 3. Push and verify the run.
 
 ## Updating
-- Bump the `v4.13` tag when modifying the workflow.
+- Bump the `v4.14` tag when modifying the workflow.
 - Update README/STANDARD in the same commit.
 
 ## Verification

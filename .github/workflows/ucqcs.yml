@@ -1,3 +1,4 @@
+# UCQCS v4.14
 name: CI Checks
 
 on:
@@ -1180,13 +1181,147 @@ jobs:
           persist-credentials: false
 
 
+  actionlint:
+    name: Actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: actionlint
+
+  zizmor:
+    name: Zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: zizmor .
+
+  pinact:
+    name: Pinact
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: pinact --check .
+
+  yamllint:
+    name: Yamllint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: yamllint .
+
+  shellcheck:
+    name: Shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -r shellcheck
+
+  shfmt:
+    name: Shfmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -r shfmt -d
+
+  prettier:
+    name: Prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: npx prettier --check .
+
+  cspell:
+    name: Cspell
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: npx cspell "**/*"
+
+  commitlint:
+    name: Commitlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: npx commitlint --from HEAD~1 --to HEAD --verbose
+
+  osv-scanner:
+    name: OSV Scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: osv-scanner -r .
+
+  lychee:
+    name: Lychee
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: lychee .
+
+  vale:
+    name: Vale
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: vale .
+
+  hadolint:
+    name: Hadolint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          find . -name 'Dockerfile*' -not -path './.git/*' -print0 | xargs -0 -r -n1 hadolint
+
   ci-summary:
     name: CI Summary
     # !cancelled() (et non le success() implicite) : le gate s'exécute même si des jobs
     # needs ont échoué ou ont été skippés. Sans cela il est skippé, et un check requis
     # skippé est traité comme réussi par GitHub.
     if: ${{ !cancelled() }}
-    needs: [detect, secrets-scan, readme-check, docs-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick, phase2-checks, phase3-checks, phase4-checks]
+    needs: [detect, secrets-scan, readme-check, docs-check, actionlint, zizmor, pinact, yamllint, shellcheck, shfmt, prettier, cspell, commitlint, osv-scanner, lychee, vale, hadolint, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick, phase2-checks, phase3-checks, phase4-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1212,6 +1347,19 @@ jobs:
           secrets-scan|Secrets Scan|always|
           readme-check|README Compliance|always|
           docs-check|Docs Compliance|always|
+          actionlint|Actionlint|always|
+          zizmor|Zizmor|always|
+          pinact|Pinact|always|
+          yamllint|Yamllint|always|
+          shellcheck|Shellcheck|always|
+          shfmt|Shfmt|always|
+          prettier|Prettier|always|
+          cspell|Cspell|always|
+          commitlint|Commitlint|always|
+          osv-scanner|OSV Scanner|always|
+          lychee|Lychee|always|
+          vale|Vale|always|
+          hadolint|Hadolint|always|
           go-checks|Go Checks|eco|has_go
           node-checks|Node.js Checks|eco|has_node
           typescript-checks|TypeScript Checks|eco|has_typescript
@@ -1283,7 +1431,7 @@ jobs:
 
           echo ""
           echo "Généré le : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "UCQCS v4.13 — Unified Code Quality Control System"
+          echo "UCQCS v4.14 — Unified Code Quality Control System"
 
           # Step Summary écrit AVANT toute sortie en erreur (avant, il n'était jamais écrit en cas d'échec)
           {
