@@ -54,13 +54,28 @@ jobs:
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz | tar xz -C /tmp
           if [ -f .gitleaks.toml ]; then CFG="--config .gitleaks.toml"; else CFG=""; fi
-          /tmp/gitleaks detect --source . $CFG --report-format json --report-path gitleaks-report.json || true
-          if [ -f gitleaks-report.json ] && [ "$(cat gitleaks-report.json)" != "[]" ]; then
-            echo "❌ Secrets detected" >> .secrets-results.txt
-            cat gitleaks-report.json >> .secrets-results.txt
-            exit 1
+          # --redact : aucune valeur de secret dans les logs, le rapport ni les outputs
+          set +e
+          /tmp/gitleaks detect --source . $CFG --redact --no-banner --report-format json --report-path gitleaks-report.json
+          GL_EXIT=$?
+          set -e
+          if [ "$GL_EXIT" -eq 0 ]; then
+            echo "✅ No secrets detected"
+            exit 0
           fi
-          echo "✅ No secrets detected" 
+          COUNT=0
+          if [ -f gitleaks-report.json ]; then
+            COUNT=$(jq 'length' gitleaks-report.json 2>/dev/null || echo 0)
+          fi
+          if [ "$COUNT" -gt 0 ]; then
+            echo "❌ Secrets detected: $COUNT finding(s) (values redacted)" >> .secrets-results.txt
+            jq -r '.[] | "\(.RuleID) @ \(.File):\(.StartLine)"' gitleaks-report.json >> .secrets-results.txt
+          else
+            # fail-closed : erreur d'exécution (config invalide, etc.) = échec, jamais un faux "clean"
+            echo "❌ gitleaks execution error (exit $GL_EXIT): scan not completed" >> .secrets-results.txt
+          fi
+          cat .secrets-results.txt
+          exit 1
       - id: summary
         if: always()
         run: |
@@ -1019,121 +1034,94 @@ jobs:
 
   ci-summary:
     name: CI Summary
+    # !cancelled() (et non le success() implicite) : le gate s'exécute même si des jobs
+    # needs ont échoué ou ont été skippés. Sans cela il est skippé, et un check requis
+    # skippé est traité comme réussi par GitHub.
+    if: ${{ !cancelled() }}
     needs: [detect, secrets-scan, readme-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Report
+        # Toute donnée issue du dépôt analysé ou du contexte GitHub passe par env: ,
+        # jamais par interpolation ${{ }} dans le script (injection de commande).
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          sanitize() {
+            printf '%s' "$1" | tr -d '\000-\010\013-\037\177' | tr '\n' ' ' | tr '`' "'" | sed 's/|/\\|/g' | cut -c1-300
+          }
+
+          # clé|libellé|type|sortie detect
+          #   always : doit être en succès, sinon échec (skipped inclus)
+          #   eco    : skipped toléré uniquement si l'écosystème n'est pas détecté
+          #   pr     : skipped toléré (job réservé aux pull requests)
+          JOBS='detect|Detect Stack|always|
+          secrets-scan|Secrets Scan|always|
+          readme-check|README Compliance|always|
+          go-checks|Go Checks|eco|has_go
+          node-checks|Node.js Checks|eco|has_node
+          typescript-checks|TypeScript Checks|eco|has_typescript
+          python-checks|Python Checks|eco|has_python
+          php-checks|PHP Checks|eco|has_php
+          rust-checks|Rust Checks|eco|has_rust
+          powershell-checks|PowerShell Checks|eco|has_powershell
+          java-checks|Java Checks|eco|has_java
+          ruby-checks|Ruby Checks|eco|has_ruby
+          license-compliance|License Compliance|always|
+          markdown-lint|Markdown Lint|always|
+          semgrep-checks|Semgrep SAST|always|
+          strix-quick|Strix Quick|pr|'
+
+          FAILED=0
+          ROWS=""
+          LINES=""
+
+          while IFS='|' read -r key label kind has; do
+            [ -z "$key" ] && continue
+            result=$(jq -r --arg k "$key" '.[$k].result // "missing"' <<<"$NEEDS_JSON")
+            detail=$(sanitize "$(jq -r --arg k "$key" '.[$k].outputs.details // ""' <<<"$NEEDS_JSON")")
+            hasval="n/a"
+            [ -n "$has" ] && hasval=$(jq -r --arg h "$has" '.detect.outputs[$h] // "false"' <<<"$NEEDS_JSON")
+
+            case "$kind:$result" in
+              *:success)    verdict=PASS ;;
+              always:*)     verdict=FAIL ;;
+              eco:skipped)  if [ "$hasval" = "true" ]; then verdict=FAIL; else verdict=SKIP; fi ;;
+              pr:skipped)   verdict=SKIP ;;
+              *)            verdict=FAIL ;;
+            esac
+
+            case "$verdict" in
+              PASS) LINES="$LINES  ✅ $label : PASS"$'\n'; ROWS="$ROWS| $label | ✅ PASS | — |"$'\n' ;;
+              SKIP) LINES="$LINES  ⏭️  $label : SKIP (non applicable)"$'\n'; ROWS="$ROWS| $label | ⏭️ SKIP | Non applicable |"$'\n' ;;
+              FAIL) FAILED=$((FAILED+1))
+                    LINES="$LINES  ❌ $label : FAIL ($result) — $detail"$'\n'
+                    ROWS="$ROWS| $label | ❌ FAIL ($result) | $detail |"$'\n' ;;
+            esac
+          done <<<"$JOBS"
+
           echo "╔══════════════════════════════════════════════════════════════╗"
           echo "║              UCQCS — RAPPORT DE VALIDATION                ║"
           echo "╚══════════════════════════════════════════════════════════════╝"
           echo ""
-          echo "Dépôt : ${{ github.repository }}"
-          echo "Commit : ${{ github.sha }}"
-          echo "Branche : ${{ github.ref_name }}"
-          echo "Déclencheur : ${{ github.event_name }}"
+          echo "Dépôt : $REPO"
+          echo "Commit : $SHA"
+          echo "Branche : $(sanitize "$REF_NAME")"
+          echo "Déclencheur : $EVENT_NAME"
           echo ""
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo ""
-          
-          check() {
-            local name="$1"
-            local status="$2"
-            local detail="$3"
-            case "$status" in
-              success)  echo "  ✅ $name : PASS" ;;
-              failure)  echo "  ❌ $name : FAIL — $detail" ;;
-              skipped)  echo "  ⏭️  $name : SKIP (non applicable)" ;;
-              cancelled) echo "  🚫 $name : CANCELLED" ;;
-              *)        echo "  ⚠️  $name : $status" ;;
-            esac
-          }
-          
-          # Verdicts
-          RS="${{ needs.secrets-scan.result }}"
-          RD="${{ needs.secrets-scan.outputs.details }}"
-          RC="${{ needs.readme-check.result }}"
-          RCD="${{ needs.readme-check.outputs.details }}"
-          GC="${{ needs.go-checks.result }}"
-          GD="${{ needs.go-checks.outputs.details }}"
-          NC="${{ needs.node-checks.result }}"
-          ND="${{ needs.node-checks.outputs.details }}"
-          TC="${{ needs.typescript-checks.result }}"
-          TD="${{ needs.typescript-checks.outputs.details }}"
-          PC="${{ needs.python-checks.result }}"
-          PD="${{ needs.python-checks.outputs.details }}"
-          PH="${{ needs.php-checks.result }}"
-          PHD="${{ needs.php-checks.outputs.details }}"
-          RU="${{ needs.rust-checks.result }}"
-          RUD="${{ needs.rust-checks.outputs.details }}"
-          PS="${{ needs.powershell-checks.result }}"
-          PSD="${{ needs.powershell-checks.outputs.details }}"
-          JC="${{ needs.java-checks.result }}"
-          JCD="${{ needs.java-checks.outputs.details }}"
-          RB="${{ needs.ruby-checks.result }}"
-          RBD="${{ needs.ruby-checks.outputs.details }}"
-          LC="${{ needs.license-compliance.result }}"
-          LCD="${{ needs.license-compliance.outputs.details }}"
-          MD="${{ needs.markdown-lint.result }}"
-          MDD="${{ needs.markdown-lint.outputs.details }}"
-          SG="${{ needs.semgrep-checks.result }}"
-          SGD="${{ needs.semgrep-checks.outputs.details }}"
-          SX="${{ needs.strix-quick.result }}"
-          SXD="${{ needs.strix-quick.outputs.details }}"
-          
-          FAILED=0
-          
-          check "Secrets Scan" "$RS" "$RD"
-          [ "$RS" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "README Compliance" "$RC" "$RCD"
-          [ "$RC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Go Checks" "$GC" "$GD"
-          [ "$GC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Node.js Checks" "$NC" "$ND"
-          [ "$NC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "TypeScript Checks" "$TC" "$TD"
-          [ "$TC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Python Checks" "$PC" "$PD"
-          [ "$PC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "PHP Checks" "$PH" "$PHD"
-          [ "$PH" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Rust Checks" "$RU" "$RUD"
-          [ "$RU" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "PowerShell Checks" "$PS" "$PSD"
-          [ "$PS" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Java Checks" "$JC" "$JCD"
-          [ "$JC" = "failure" ] && FAILED=$((FAILED+1))
-          
-          check "Ruby Checks" "$RB" "$RBD"
-          [ "$RB" = "failure" ] && FAILED=$((FAILED+1))
-
-          check "License Compliance" "$LC" "$LCD"
-          [ "$LC" = "failure" ] && FAILED=$((FAILED+1))
-
-          check "Markdown Lint" "$MD" "$MDD"
-          [ "$MD" = "failure" ] && FAILED=$((FAILED+1))
-
-          check "Semgrep SAST" "$SG" "$SGD"
-          [ "$SG" = "failure" ] && FAILED=$((FAILED+1))
-
-          check "Strix Quick" "$SX" "$SXD"
-          [ "$SX" = "failure" ] && FAILED=$((FAILED+1))
-          
+          printf '%s' "$LINES"
           echo ""
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo ""
-          
-          if [ $FAILED -eq 0 ]; then
+
+          if [ "$FAILED" -eq 0 ]; then
             echo "🎉 RESULT: ALL CHECKS PASSED"
             echo ""
             echo "No issues detected. Code complies with UCQCS standards."
@@ -1143,70 +1131,27 @@ jobs:
             echo "The checks above failed. See detailed logs"
             echo "of each job to identify required corrective actions."
           fi
-          
-          echo ""
-          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-          echo ""
-          echo "Stack detected :"
-          echo "  Go:          ${{ needs.detect.outputs.has_go }}"
-          echo "  Node.js:     ${{ needs.detect.outputs.has_node }}"
-          echo "  Python:      ${{ needs.detect.outputs.has_python }}"
-          echo "  PHP:         ${{ needs.detect.outputs.has_php }}"
-          echo "  Rust:        ${{ needs.detect.outputs.has_rust }}"
-          echo "  PowerShell:  ${{ needs.detect.outputs.has_powershell }}"
-          echo "  TypeScript:   ${{ needs.detect.outputs.has_typescript }}"
-          echo "  Java:        ${{ needs.detect.outputs.has_java }}"
-          echo "  Ruby:        ${{ needs.detect.outputs.has_ruby }}"
-          
+
           echo ""
           echo "Généré le : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "UCQCS v4.12 — Unified Code Quality Control System"
-          if [ $FAILED -gt 0 ]; then exit 1; fi
-          
-          # Write to GitHub Step Summary
-          cat >> $GITHUB_STEP_SUMMARY << 'EOF'
-          
-          ## 📊 UCQCS — Validation Report
-          
-          EOF
-          
-          echo "| Job | Statut | Détail |" >> $GITHUB_STEP_SUMMARY
-          echo "|-----|--------|--------|" >> $GITHUB_STEP_SUMMARY
-          
-          summary_row() {
-            local name="$1"
-            local status="$2"
-            local detail="$3"
-            case "$status" in
-              success)  echo "| $name | ✅ PASS | — |" >> $GITHUB_STEP_SUMMARY ;;
-              failure)  echo "| $name | ❌ FAIL | $detail |" >> $GITHUB_STEP_SUMMARY ;;
-              skipped)  echo "| $name | ⏭️ SKIP | Non applicable |" >> $GITHUB_STEP_SUMMARY ;;
-              *)        echo "| $name | ⚠️ $status | — |" >> $GITHUB_STEP_SUMMARY ;;
-            esac
-          }
-          
-          summary_row "Secrets Scan" "$RS" "$RD"
-          summary_row "README Compliance" "$RC" "$RCD"
-          summary_row "Go Checks" "$GC" "$GD"
-          summary_row "Node.js Checks" "$NC" "$ND"
-          summary_row "TypeScript Checks" "$TC" "$TD"
-          summary_row "Python Checks" "$PC" "$PD"
-          summary_row "PHP Checks" "$PH" "$PHD"
-          summary_row "Rust Checks" "$RU" "$RUD"
-          summary_row "PowerShell Checks" "$PS" "$PSD"
-          summary_row "Java Checks" "$JC" "$JCD"
-          summary_row "Ruby Checks" "$RB" "$RBD"
-          summary_row "License Compliance" "$LC" "$LCD"
-          summary_row "Markdown Lint" "$MD" "$MDD"
-          summary_row "Semgrep SAST" "$SG" "$SGD"
-          summary_row "Strix Quick" "$SX" "$SXD"
-          
-          echo "" >> $GITHUB_STEP_SUMMARY
-          
-          if [ $FAILED -eq 0 ]; then
-            echo "**RESULT: ✅ ALL CHECKS PASSED**" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "**RESULT: ❌ $FAILED CHECK(S) FAILED**" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "See detailed logs to identify corrective actions." >> $GITHUB_STEP_SUMMARY
-          fi
+          echo "UCQCS v4.13 — Unified Code Quality Control System"
+
+          # Step Summary écrit AVANT toute sortie en erreur (avant, il n'était jamais écrit en cas d'échec)
+          {
+            echo ""
+            echo "## 📊 UCQCS — Validation Report"
+            echo ""
+            echo "| Job | Statut | Détail |"
+            echo "|-----|--------|--------|"
+            printf '%s' "$ROWS"
+            echo ""
+            if [ "$FAILED" -eq 0 ]; then
+              echo "**RESULT: ✅ ALL CHECKS PASSED**"
+            else
+              echo "**RESULT: ❌ $FAILED CHECK(S) FAILED**"
+              echo ""
+              echo "See detailed logs to identify corrective actions."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          [ "$FAILED" -eq 0 ] || exit 1
