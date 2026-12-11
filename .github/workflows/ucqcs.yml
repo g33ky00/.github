@@ -27,6 +27,8 @@ jobs:
       has_ruby: ${{ steps.detect.outputs.has_ruby }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - id: detect
         run: |
           [ -f go.mod ] && echo "has_go=true" >> $GITHUB_OUTPUT || echo "has_go=false" >> $GITHUB_OUTPUT
@@ -49,6 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Gitleaks Scan
         run: |
@@ -97,6 +100,8 @@ jobs:
       details: ${{ steps.summary.outputs.readme_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: README exists
         run: |
@@ -246,6 +251,8 @@ jobs:
       details: ${{ steps.summary.outputs.go_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: stable
@@ -254,7 +261,6 @@ jobs:
         run: |
           set +e
           UNFORMATTED=$(gofmt -l . 2>&1)
-          EXIT_CODE=$?
           set -e
           if [ -n "$UNFORMATTED" ]; then
             echo "❌ gofmt: files not formatted:" >> .go-results.txt
@@ -277,7 +283,8 @@ jobs:
         run: |
           set +e
           go install golang.org/x/vuln/cmd/govulncheck@latest 2>/dev/null
-          OUTPUT=$($(go env GOPATH)/bin/govulncheck ./... 2>&1)
+          GOBIN="$(go env GOPATH)/bin"
+          OUTPUT="$($GOBIN/govulncheck ./... 2>&1)"
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
@@ -289,7 +296,8 @@ jobs:
         run: |
           set +e
           go install github.com/securego/gosec/v2/cmd/gosec@latest 2>/dev/null
-          OUTPUT=$($(go env GOPATH)/bin/gosec ./... 2>&1)
+          GOBIN="$(go env GOPATH)/bin"
+          OUTPUT="$($GOBIN/gosec ./... 2>&1)"
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
@@ -350,6 +358,8 @@ jobs:
       details: ${{ steps.summary.outputs.node_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: lts/*
@@ -422,6 +432,8 @@ jobs:
       details: ${{ steps.summary.outputs.ts_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: lts/*
@@ -463,6 +475,8 @@ jobs:
       details: ${{ steps.summary.outputs.python_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.x'
@@ -582,6 +596,8 @@ jobs:
       details: ${{ steps.summary.outputs.php_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -646,6 +662,8 @@ jobs:
       details: ${{ steps.summary.outputs.rust_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Audit
         run: |
@@ -716,6 +734,8 @@ jobs:
       details: ${{ steps.summary.outputs.ps_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: PSScriptAnalyzer
         run: |
           try { Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser -ErrorAction Stop } catch { }
@@ -768,6 +788,8 @@ jobs:
       details: ${{ steps.summary.outputs.java_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -822,6 +844,8 @@ jobs:
       details: ${{ steps.summary.outputs.ruby_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ruby
@@ -872,6 +896,8 @@ jobs:
       details: ${{ steps.summary.outputs.license_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Check licenses (Node.js)
         run: |
           set +e
@@ -932,6 +958,8 @@ jobs:
       details: ${{ steps.summary.outputs.md_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Markdown Lint
         run: |
           set +e
@@ -962,6 +990,8 @@ jobs:
       details: ${{ steps.summary.outputs.semgrep_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install Semgrep CE
         run: |
           set +e
@@ -1003,6 +1033,8 @@ jobs:
       details: ${{ steps.summary.outputs.strix_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install Strix
         run: |
           set +e
