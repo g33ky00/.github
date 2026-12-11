@@ -1066,13 +1066,53 @@ jobs:
             echo "strix_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
+  docs-check:
+    name: Docs Compliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.summary.outputs.docs_result }}
+      details: ${{ steps.summary.outputs.docs_details }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Required docs exist
+        run: |
+          MISSING=0
+          for f in docs/INSTALLATION.md docs/USAGE.md; do
+            if [ -f "$f" ]; then
+              echo "OK $f exists"
+            else
+              echo "FAIL $f missing" >> .docs-results.txt
+              MISSING=$((MISSING + 1))
+            fi
+          done
+          if [ $MISSING -gt 0 ]; then
+            echo "DOCS_MISSING=$MISSING" >> .docs-results.txt
+            exit 1
+          fi
+
+      - id: summary
+        if: always()
+        run: |
+          RESULT="${{ job.status }}"
+          echo "docs_result=$RESULT" >> "$GITHUB_OUTPUT"
+          if [ -f .docs-results.txt ]; then
+            DETAILS=$(tr '\n' ' ' < .docs-results.txt | sed 's/\"/\\\"/g' | cut -c1-500)
+            echo "docs_details=$DETAILS" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_details=No issues detected" >> "$GITHUB_OUTPUT"
+          fi
+
   ci-summary:
     name: CI Summary
     # !cancelled() (et non le success() implicite) : le gate s'exécute même si des jobs
     # needs ont échoué ou ont été skippés. Sans cela il est skippé, et un check requis
     # skippé est traité comme réussi par GitHub.
     if: ${{ !cancelled() }}
-    needs: [detect, secrets-scan, readme-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick]
+    needs: [detect, secrets-scan, readme-check, docs-check, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1097,6 +1137,7 @@ jobs:
           JOBS='detect|Detect Stack|always|
           secrets-scan|Secrets Scan|always|
           readme-check|README Compliance|always|
+          docs-check|Docs Compliance|always|
           go-checks|Go Checks|eco|has_go
           node-checks|Node.js Checks|eco|has_node
           typescript-checks|TypeScript Checks|eco|has_typescript
