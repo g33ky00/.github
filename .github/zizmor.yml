@@ -1,0 +1,14 @@
+# zizmor configuration for self-validate baseline exceptions
+# Each exception is tracked and must be resolved in a later phase.
+
+rules:
+  unpinned-uses:
+    # tracked: C1 (deadline 2027-01-01) setup-php@v2 in ucqcs.yml
+    # tracked: C2 (deadline 2027-01-01) setup-ruby@v1 in ucqcs.yml
+    # tracked: C3 (deadline 2027-01-01) rust-toolchain@stable in ucqcs.yml
+    ignore:
+      - ucqcs.yml
+  template-injection:
+    # tracked: C4 (deadline 2027-01-01) ${{ job.status }} in run: scripts
+    ignore:
+      - ucqcs.yml

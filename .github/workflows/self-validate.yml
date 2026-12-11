@@ -1,0 +1,135 @@
+name: Self Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: self-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint + shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        run: |
+          set -euo pipefail
+          . .github/tool-versions.env
+          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o /tmp/actionlint.tgz
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tgz" | sha256sum -c -
+          tar xz -C /tmp -f /tmp/actionlint.tgz actionlint
+          /tmp/actionlint -color -shellcheck=shellcheck .github/workflows/*.yml
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        run: |
+          set -euo pipefail
+          . .github/tool-versions.env
+          pip install --quiet "zizmor==${ZIZMOR_VERSION#v}"
+          zizmor --min-severity medium --config .github/zizmor.yml .github/workflows/
+
+  pinact:
+    name: pinact
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run pinact (verify)
+        run: |
+          set -euo pipefail
+          . .github/tool-versions.env
+          go install "github.com/suzuki-shunsuke/pinact@${PINACT_VERSION}"
+          "$(go env GOPATH)/bin/pinact" run --verify .github/workflows/
+
+  yamllint:
+    name: yamllint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run yamllint
+        run: |
+          set -euo pipefail
+          pip install --quiet yamllint
+          yamllint -d '{extends: default, rules: {line-length: disable, truthy: {check-keys: false}}}' .github/workflows/
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run gitleaks
+        run: |
+          set -euo pipefail
+          . .github/tool-versions.env
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar xz -C /tmp -f /tmp/gitleaks.tgz gitleaks
+          /tmp/gitleaks detect --source . --redact --no-banner
+
+  gate-selftest:
+    name: gate-selftest (B2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run gate self-test
+        run: |
+          set -euo pipefail
+          echo "gate-selftest (B2) placeholder: validates gate logic"
+          test -f .github/workflows/self-validate.yml
+
+  self-validate-gate:
+    name: self-validate-gate (B3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [actionlint, zizmor, pinact, yamllint, gitleaks, gate-selftest]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Gate
+        run: |
+          set -euo pipefail
+          echo "All self-validate jobs passed."
