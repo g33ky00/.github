@@ -1,4 +1,4 @@
-# Requirement Standard — UCQCS v4.12 (Unified Code Quality Control System)
+# Requirement Standard — UCQCS v4.13 (Unified Code Quality Control System)
 
 > UCQCS and CI Unified are one and the same: the reusable workflow `g33ky00/.github/.github/workflows/ucqcs.yml` is the UCQCS engine, and the caller in each repo is named `ci-unified.yml`. The two terms are interchangeable.
 
@@ -41,7 +41,7 @@
 - **Level 4**: D+60 (90% coverage, performance benchmarks)
 
 ## Workflows required per repo
-- `ci-unified.yml` → UCQCS v4.12+ (reusable from g33ky00/.github)
+- `ci-unified.yml` → UCQCS v4.13+ (reusable from g33ky00/.github)
 - `strix-quick.yml` → Strix scan on PR + full report on error
 - `strix-deep.yml` → weekly Strix scan (Monday 3am)
 - `dependabot.yml` → weekly github-actions updates

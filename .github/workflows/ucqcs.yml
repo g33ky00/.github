@@ -59,7 +59,7 @@ jobs:
           if [ -f .gitleaks.toml ]; then CFG="--config .gitleaks.toml"; else CFG=""; fi
           # --redact : aucune valeur de secret dans les logs, le rapport ni les outputs
           set +e
-          /tmp/gitleaks detect --source . $CFG --redact --no-banner --report-format json --report-path gitleaks-report.json
+          /tmp/gitleaks detect --source . "$CFG" --redact --no-banner --report-format json --report-path gitleaks-report.json
           GL_EXIT=$?
           set -e
           if [ "$GL_EXIT" -eq 0 ]; then
@@ -85,7 +85,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "secrets_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .secrets-results.txt ]; then
-            DETAILS=$(cat .secrets-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .secrets-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "secrets_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "secrets_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -105,7 +105,7 @@ jobs:
 
       - name: README exists
         run: |
-          [ -f README.md ] && echo "✅ README.md exists" || { echo "⚠️ README.md missing" >> .readme-results.txt; echo "README_MISSING=true" >> .readme-results.txt; }
+          if [ -f README.md ]; then echo "✅ README.md exists"; else echo "⚠️ README.md missing" >> .readme-results.txt; echo "README_MISSING=true" >> .readme-results.txt; fi
 
       - name: Required sections (charte)
         run: |
@@ -139,6 +139,7 @@ jobs:
         run: |
           ISSUES=0
           # Supprimer les blocs de code (multilignes + inline) avant analyse
+          # shellcheck disable=SC2016
           NO_CODE=$(sed '/^```/,/^```/d; s/`[^`]*`//g' README.md)
           if echo "$NO_CODE" | grep -vE 'https?://|github\.com|shields\.io|badge|codecov' | grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'; then
             echo "⚠️ IP address detected → move to DEPLOYMENT.md" >> .readme-results.txt
@@ -159,6 +160,7 @@ jobs:
         run: |
           MISSING=0
           # Capturer uniquement les chemins relatifs avec /
+          # shellcheck disable=SC2016
           FILES=$(grep -oE '`[^`]+`|\[.*\]\(([^)]+)\)' README.md | grep -oE '[^`()]+\.(php|js|css|json|md|sh|py|go|txt|html|vue|ts|rb|rs|toml|yml|yaml|env\.example)' | grep -vE '^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\b' | grep -vE 'https?://' | grep -E '(\.\./|\./|[^/]+\.[a-z]+/)' | grep -vE '^(\.\./|\./|/|\~/)' | sort -u)
           for f in $FILES; do
             echo "$f" | grep -qE '^https?://|^/' && continue
@@ -230,11 +232,11 @@ jobs:
           RESULT="${{ job.status }}"
           echo "readme_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .readme-results.txt ] && grep -q "❌" .readme-results.txt; then
-            DETAILS=$(cat .readme-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .readme-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "readme_details=$DETAILS" >> "$GITHUB_OUTPUT"
             exit 1
           elif [ -f .readme-results.txt ]; then
-            DETAILS=$(cat .readme-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .readme-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "readme_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "readme_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -263,9 +265,7 @@ jobs:
           UNFORMATTED=$(gofmt -l . 2>&1)
           set -e
           if [ -n "$UNFORMATTED" ]; then
-            echo "❌ gofmt: files not formatted:" >> .go-results.txt
-            echo "$UNFORMATTED" >> .go-results.txt
-            echo "GOFMT_WARN=true" >> .go-results.txt
+            { echo "❌ gofmt: files not formatted:"; echo "$UNFORMATTED"; echo "GOFMT_WARN=true"; } >> .go-results.txt
             exit 1
           fi
 
@@ -284,7 +284,7 @@ jobs:
           set +e
           go install golang.org/x/vuln/cmd/govulncheck@latest 2>/dev/null
           GOBIN="$(go env GOPATH)/bin"
-          OUTPUT="$($GOBIN/govulncheck ./... 2>&1)"
+          OUTPUT="$("$GOBIN/govulncheck" ./... 2>&1)"
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
@@ -297,7 +297,7 @@ jobs:
           set +e
           go install github.com/securego/gosec/v2/cmd/gosec@latest 2>/dev/null
           GOBIN="$(go env GOPATH)/bin"
-          OUTPUT="$($GOBIN/gosec ./... 2>&1)"
+          OUTPUT="$("$GOBIN/gosec" ./... 2>&1)"
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
@@ -320,6 +320,7 @@ jobs:
           set +e
           OUTPUT=$(go test -coverprofile=coverage.out ./... 2>&1)
           EXIT_CODE=$?
+          : "$OUTPUT"
           set -e
           if [ $EXIT_CODE -eq 0 ]; then
             COV=$(go tool cover -func=coverage.out 2>&1 | awk '/^total:/ {gsub(/%/,"",$3); print $3}')
@@ -341,7 +342,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "go_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .go-results.txt ]; then
-            DETAILS=$(cat .go-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .go-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "go_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "go_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -402,6 +403,7 @@ jobs:
           set +e
           OUTPUT=$(npm test -- --coverage 2>&1)
           EXIT_CODE=$?
+          : "$EXIT_CODE"
           set -e
           COV=$(echo "$OUTPUT" | grep -oE 'All files[^0-9]*[0-9.]+' | grep -oE '[0-9.]+' | head -1)
           echo "Node coverage: ${COV}%"
@@ -415,7 +417,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "node_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .node-results.txt ]; then
-            DETAILS=$(cat .node-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .node-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "node_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "node_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -458,7 +460,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "ts_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ts-results.txt ]; then
-            DETAILS=$(cat .ts-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .ts-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "ts_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "ts_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -579,7 +581,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "python_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .python-results.txt ]; then
-            DETAILS=$(cat .python-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .python-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "python_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "python_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -645,7 +647,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "php_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .php-results.txt ]; then
-            DETAILS=$(cat .php-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .php-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "php_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "php_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -717,7 +719,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "rust_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .rust-results.txt ]; then
-            DETAILS=$(cat .rust-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .rust-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "rust_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "rust_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -771,7 +773,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "ps_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ps-results.txt ]; then
-            DETAILS=$(cat .ps-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .ps-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "ps_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "ps_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -827,7 +829,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "java_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .java-results.txt ]; then
-            DETAILS=$(cat .java-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .java-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "java_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "java_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -880,7 +882,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "ruby_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .ruby-results.txt ]; then
-            DETAILS=$(cat .ruby-results.txt | tr '\n' ' ' | sed 's/"/\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .ruby-results.txt | sed 's/"/\\"/g' | cut -c1-500)
             echo "ruby_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "ruby_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -942,7 +944,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "license_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .license-results.txt ]; then
-            DETAILS=$(cat .license-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .license-results.txt | sed 's/\"/\\\"/g' | cut -c1-500)
             echo "license_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "license_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -975,7 +977,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "md_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .md-results.txt ]; then
-            DETAILS=$(cat .md-results.txt | tr '\n' ' ' | sed 's/\"/\\\"/g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .md-results.txt | sed 's/\"/\\\"/g' | cut -c1-500)
             echo "md_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "md_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -1017,7 +1019,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "semgrep_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .semgrep-results.txt ]; then
-            DETAILS=$(cat .semgrep-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .semgrep-results.txt | sed 's/"//g' | cut -c1-500)
             echo "semgrep_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "semgrep_details=No issues detected" >> "$GITHUB_OUTPUT"
@@ -1046,9 +1048,9 @@ jobs:
         run: |
           set +e
           strix --model "$MODEL" --quick . 2>&1 | tee .strix-results.txt
-          EXIT_CODE=${PIPESTATUS[0]}
+          EXIT_CODE="${PIPESTATUS[0]}"
           set -e
-          if [ $EXIT_CODE -ne 0 ]; then
+          if [ "$EXIT_CODE" -ne 0 ]; then
             echo "⚠️ strix: issues found" >> .strix-results.txt
             echo "STRIX_WARN=true" >> .strix-results.txt
           fi
@@ -1058,7 +1060,7 @@ jobs:
           RESULT="${{ job.status }}"
           echo "strix_result=$RESULT" >> "$GITHUB_OUTPUT"
           if [ -f .strix-results.txt ]; then
-            DETAILS=$(cat .strix-results.txt | tr '\n' ' ' | sed 's/"//g' | cut -c1-500)
+            DETAILS=$(tr '\n' ' ' < .strix-results.txt | sed 's/"//g' | cut -c1-500)
             echo "strix_details=$DETAILS" >> "$GITHUB_OUTPUT"
           else
             echo "strix_details=No issues detected" >> "$GITHUB_OUTPUT"
