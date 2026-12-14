@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.14.1
+- Fix: phase2-4 adjustments — npx setup, sqlfluff/rubocop/php-cs-fixer, cosign/stryker.
+- Migrate all callers to @v4.14.1.
+- Add pull_request trigger to hcbs and fitness.
+- Add ci-unified.yml to repos without workflow.
+
 ## v4.13
 - Fix (gate): `ci-summary` now runs with `if: ${{ !cancelled() }}`. Previously the implicit `success()` made it skip whenever any needed job was skipped (any single-language repo, any non-PR event), and a skipped required check is treated as passing by GitHub. A failed, cancelled or unexpectedly skipped job now fails the gate. Ecosystem jobs may only be skipped if `detect` did not find that ecosystem.
 - Fix (gate): the step summary is now written before the failing exit. Previously it was never written when checks failed.
