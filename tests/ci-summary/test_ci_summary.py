@@ -1,157 +1,164 @@
+"""Tests du gate UCQCS (job `ci-summary` de ucqcs.yml).
+
+Aucun chemin en dur, aucune copie du script : tout est extrait de .github/workflows/ucqcs.yml.
+La table des jobs est lue dans le script lui-même : ajouter ou retirer un job sans mettre à jour
+la table JOBS et `needs` fait échouer ces tests.
+"""
 import json
 import os
+import re
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
 import yaml
 
-REPO = Path("/home/g33ky/projects/g33ky00-github")
-UCQCS = REPO / ".github" / "workflows" / "ucqcs.yml"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
+DOC = yaml.safe_load((WORKFLOWS / "ucqcs.yml").read_text(encoding="utf-8"))
+GATE = DOC["jobs"]["ci-summary"]
+SCRIPT = GATE["steps"][0]["run"]
+
+_m = re.search(r"JOBS='(.*?)'\n", SCRIPT, re.S)
+assert _m, "table JOBS introuvable dans le script de ci-summary"
+TABLE = [tuple(line.strip().split("|")) for line in _m.group(1).splitlines() if line.strip()]
+KEYS = [t[0] for t in TABLE]
+ALWAYS = [t[0] for t in TABLE if t[2] == "always"]
+ECO = [(t[0], t[3]) for t in TABLE if t[2] == "eco"]
 
 
-def extract_report_script():
-    data = yaml.safe_load(UCQCS.read_text())
-    for job in data["jobs"].values():
-        if job.get("name") == "CI Summary":
-            for step in job["steps"]:
-                if step.get("name") == "Report":
-                    return step["run"]
-    raise RuntimeError("Report step not found")
-
-
-SCRIPT = extract_report_script()
-
-
-def base_needs():
-    # Minimal needs object matching script expectations.
-    needs = {
-        "detect": {"result": "success", "outputs": {"details": "No issues detected"}},
-    }
-    # Add detect outputs for has_* defaults false
-    needs["detect"]["outputs"] = {"details": "No issues detected"}
-    for k in ["has_go", "has_node", "has_typescript", "has_python", "has_php",
-              "has_rust", "has_powershell", "has_java", "has_ruby"]:
-        needs["detect"].setdefault("outputs", {})[k] = "false"
-    for j in ["secrets-scan", "readme-check", "license-compliance", "markdown-lint",
-              "semgrep-checks"]:
-        needs[j] = {"result": "success", "outputs": {"details": "No issues detected"}}
-    # eco jobs success but skipped? For mono-lang success scenario override.
-    for j in ["go-checks", "node-checks", "typescript-checks", "python-checks",
-              "php-checks", "rust-checks", "powershell-checks", "java-checks",
-              "ruby-checks"]:
-        needs[j] = {"result": "skipped", "outputs": {"details": ""}}
-    needs["strix-quick"] = {"result": "skipped", "outputs": {"details": ""}}
+def good_needs(detected=None):
+    """Contexte `needs` d'une exécution réussie ; `detected` = clé has_* de l'écosystème présent."""
+    needs = {k: {"result": "success", "outputs": {}} for k in KEYS}
+    outputs = {}
+    for key, has in ECO:
+        present = has == detected
+        outputs[has] = "true" if present else "false"
+        if not present:
+            needs[key] = {"result": "skipped", "outputs": {}}
+    for key, _label, kind, _has in TABLE:
+        if kind == "pr":
+            needs[key] = {"result": "skipped", "outputs": {}}
+    needs["detect"]["outputs"] = outputs
     return needs
 
 
-def run_script(needs, env_extra=None, ref_name="main"):
-    env = dict(os.environ)
-    env["NEEDS_JSON"] = json.dumps(needs)
-    env["REPO"] = "g33ky00/test"
-    env["SHA"] = "abc123"
-    env["REF_NAME"] = ref_name
-    env["EVENT_NAME"] = "push"
-    fd, summary_path = tempfile.mkstemp(prefix="gh_summary_")
-    os.close(fd)
-    env["GITHUB_STEP_SUMMARY"] = summary_path
-    if env_extra:
-        env.update(env_extra)
-    proc = subprocess.run(["bash"], input=SCRIPT, text=True, capture_output=True, env=env)
-    summary = Path(summary_path).read_text() if Path(summary_path).exists() else ""
-    Path(summary_path).unlink(missing_ok=True)
-    return proc, summary
+def run_gate(needs, tmp_path, ref="main"):
+    summary = tmp_path / "step-summary.md"
+    summary.write_text("")
+    env = {
+        **os.environ,
+        "NEEDS_JSON": json.dumps(needs),
+        "REPO": "owner/repo",
+        "SHA": "abc123",
+        "REF_NAME": ref,
+        "EVENT_NAME": "pull_request",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    proc = subprocess.run(["bash", "-e", "-c", SCRIPT], env=env, capture_output=True, text=True, check=False)
+    return proc, summary.read_text(encoding="utf-8")
 
 
-def test_extract_script():
-    assert "sanitize()" in SCRIPT
-    assert "GITHUB_STEP_SUMMARY" in SCRIPT
+# ---------- structure du workflow ----------
+
+def test_gate_runs_even_when_needs_fail_or_skip():
+    cond = str(GATE.get("if", ""))
+    assert "!cancelled()" in cond or "always()" in cond, "sans cela, un check requis skippé passe au vert"
 
 
-def test_success_mono_lang():
-    needs = base_needs()
-    needs["python-checks"] = {"result": "success", "outputs": {"details": "No issues detected"}}
-    needs["detect"]["outputs"]["has_python"] = "true"
-    proc, summary = run_script(needs)
-    assert proc.returncode == 0, proc.stderr
+def test_needs_match_jobs_table():
+    assert set(GATE["needs"]) == set(KEYS)
+
+
+def test_every_job_is_gated():
+    ungated = set(DOC["jobs"]) - {"ci-summary"} - set(GATE["needs"])
+    assert not ungated, f"jobs hors gate : {sorted(ungated)}"
+
+
+def test_no_untrusted_context_interpolated_in_run_scripts():
+    forbidden = re.compile(r"\$\{\{\s*(needs\.|github\.head_ref|github\.ref_name|github\.event\.)")
+    offenders = []
+    for wf in WORKFLOWS.glob("*.y*ml"):
+        doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        for job_id, job in (doc.get("jobs") or {}).items():
+            for step in job.get("steps", []) or []:
+                if "run" in step and forbidden.search(step["run"]):
+                    offenders.append(f"{wf.name}:{job_id}")
+    assert not offenders, f"interpolation dangereuse dans run: {offenders} (passer par env:)"
+
+
+def test_all_actions_pinned_by_sha():
+    offenders = []
+    for wf in WORKFLOWS.glob("*.y*ml"):
+        for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+            m = re.match(r"^\s*-?\s*uses:\s*(\S+)", line)
+            if m and not m.group(1).startswith(("./", "docker://")) and not re.search(r"@[0-9a-f]{40}$", m.group(1).strip("\"'")):
+                offenders.append(f"{wf.name}:{n}")
+    assert not offenders, offenders
+
+
+# ---------- comportement du gate ----------
+
+def test_success_single_ecosystem(tmp_path):
+    proc, summary = run_gate(good_needs("has_go"), tmp_path)
+    assert proc.returncode == 0, proc.stdout
     assert "ALL CHECKS PASSED" in summary
 
 
-def test_malicious_detail_injection():
-    pwned = Path(tempfile.gettempdir()) / "pwned_detail"
-    pwned.unlink(missing_ok=True)
-    needs = base_needs()
-    payload = f"$(touch {pwned}) `rm -rf /`"
-    needs["secrets-scan"]["outputs"]["details"] = payload
-    needs["secrets-scan"]["result"] = "failure"
-    proc, summary = run_script(needs)
-    # exit may be 1 due to failure; summary still written
-    assert Path(pwned).exists() is False
-    assert payload in summary or "$(touch" in summary
+@pytest.mark.parametrize("bad_result", ["failure", "cancelled", "skipped"])
+@pytest.mark.parametrize("key", ALWAYS)
+def test_always_job_must_succeed(key, bad_result, tmp_path):
+    needs = good_needs()
+    needs[key] = {"result": bad_result, "outputs": {}}
+    proc, summary = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
+    assert "FAILED" in summary, "le step summary doit être écrit même en cas d'échec"
 
 
-def test_detect_failure_all_skipped():
-    needs = base_needs()
-    needs["detect"]["result"] = "failure"
-    # all eco remain skipped; detect outputs default false
-    proc, summary = run_script(needs)
-    assert proc.returncode != 0
-    assert "GITHUB_STEP_SUMMARY" not in summary  # sanity: content not path
-    assert "UCQCS" in summary or "RESULT" in summary
+@pytest.mark.parametrize("key,has", ECO)
+def test_detected_ecosystem_cannot_be_skipped(key, has, tmp_path):
+    needs = good_needs(has)
+    needs[key] = {"result": "skipped", "outputs": {}}
+    proc, _ = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
 
 
-def test_ecosystem_detected_but_skipped():
-    needs = base_needs()
-    needs["detect"]["outputs"]["has_python"] = "true"
-    needs["python-checks"] = {"result": "skipped", "outputs": {"details": ""}}
-    proc, summary = run_script(needs)
-    assert proc.returncode != 0
-    assert "python" in summary.lower() or "Python" in summary
+@pytest.mark.parametrize("key,has", ECO)
+def test_detected_ecosystem_failure_fails_gate(key, has, tmp_path):
+    needs = good_needs(has)
+    needs[key] = {"result": "failure", "outputs": {"details": "boom"}}
+    proc, _ = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
 
 
-def test_cancelled_job():
-    needs = base_needs()
-    needs["readme-check"]["result"] = "cancelled"
-    proc, summary = run_script(needs)
-    assert proc.returncode != 0
-    assert summary  # written even on failure
+def test_missing_job_result_fails(tmp_path):
+    needs = good_needs()
+    del needs[ALWAYS[-1]]
+    proc, _ = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
 
 
-def test_malicious_ref_name():
-    needs = base_needs()
-    payload = "main; $(touch /tmp/pwned_ref) `id`"
-    proc, summary = run_script(needs, ref_name=payload)
+def test_everything_skipped_after_detect_failure(tmp_path):
+    needs = {k: {"result": "skipped", "outputs": {}} for k in KEYS}
+    needs["detect"] = {"result": "failure", "outputs": {}}
+    proc, _ = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
+
+
+def test_malicious_tool_output_is_not_executed(tmp_path):
+    marker = tmp_path / "pwned"
+    payload = f"x $(touch {marker}) `touch {marker}` | col\n::error::boom"
+    needs = good_needs("has_go")
+    needs["go-checks"] = {"result": "failure", "outputs": {"details": payload}}
+    proc, summary = run_gate(needs, tmp_path)
+    assert proc.returncode == 1
+    assert not marker.exists(), "injection de commande exécutée"
+    assert not any(line.startswith("::") for line in proc.stdout.splitlines()), "commande de workflow injectée"
+    assert "boom" in summary
+
+
+def test_malicious_branch_name_is_not_executed(tmp_path):
+    marker = tmp_path / "pwned-ref"
+    proc, _ = run_gate(good_needs("has_go"), tmp_path, ref=f"x$(touch {marker})`touch {marker}`")
     assert proc.returncode == 0
-    assert "main;" in proc.stdout
-
-
-def test_static_lint_no_interpolation():
-    data = yaml.safe_load(UCQCS.read_text())
-
-    def collect_runs(obj):
-        out = []
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                if k == "run" and isinstance(v, str):
-                    out.append(v)
-                else:
-                    out.extend(collect_runs(v))
-        elif isinstance(obj, list):
-            for item in obj:
-                out.extend(collect_runs(item))
-        return out
-
-    forbidden = ["${{ needs.", "${{ github.head_ref", "${{ github.ref_name", "${{ github.event."]
-    for run in collect_runs(data):
-        for f in forbidden:
-            assert f not in run, f"forbidden interpolation found: {f}"
-
-
-def test_summary_written_on_failure():
-    needs = base_needs()
-    needs["secrets-scan"]["result"] = "failure"
-    proc, summary = run_script(needs)
-    assert proc.returncode != 0
-    assert "RESULT:" in summary or "RESULT :" in summary or "RESULT" in summary
-    assert len(summary) > 0
+    assert not marker.exists()
