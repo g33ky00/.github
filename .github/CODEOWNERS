@@ -1,2 +1,7 @@
-* @g33ky00
-.github/workflows/ucqcs.yml @g33ky00
+# Les workflows partagés, leurs outils et leurs tests pilotent toute la flotte : revue obligatoire.
+*                              @g33ky00
+/.github/workflows/            @g33ky00
+/.github/tool-versions.env     @g33ky00
+/.github/CODEOWNERS            @g33ky00
+/tests/                        @g33ky00
+/STANDARD.md                   @g33ky00
