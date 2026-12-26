@@ -9,8 +9,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: self-validate-${{ github.ref }}
-  cancel-in-progress: true
+  group: self-validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actionlint:
@@ -27,10 +27,10 @@ jobs:
         run: |
           set -euo pipefail
           . .github/tool-versions.env
-          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o /tmp/actionlint.tgz
-          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tgz" | sha256sum -c -
-          tar xz -C /tmp -f /tmp/actionlint.tgz actionlint
-          /tmp/actionlint -color -shellcheck=shellcheck .github/workflows/*.yml
+          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/actionlint.tgz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color -shellcheck=shellcheck .github/workflows/*.yml
 
   zizmor:
     name: zizmor
@@ -42,29 +42,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Run zizmor
+      - name: Run zizmor (audits en ligne, commits imposteurs et tag/SHA incohérents)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           . .github/tool-versions.env
-          pip install --quiet "zizmor==${ZIZMOR_VERSION#v}"
-          zizmor --min-severity medium --config .github/zizmor.yml .github/workflows/
-
-  pinact:
-    name: pinact
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Run pinact (verify)
-        run: |
-          set -euo pipefail
-          . .github/tool-versions.env
-          go install "github.com/suzuki-shunsuke/pinact/v5/cmd/pinact@${PINACT_VERSION}"
-          "$(go env GOPATH)/bin/pinact" run --verify .github/workflows/*.yml
+          curl -sSfL "https://github.com/zizmorcore/zizmor/releases/download/${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" -o "$RUNNER_TEMP/zizmor.tgz"
+          echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/zizmor.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/zizmor.tgz" -C "$RUNNER_TEMP" zizmor
+          "$RUNNER_TEMP/zizmor" --no-progress --min-severity medium .github/workflows/
 
   yamllint:
     name: yamllint
@@ -79,8 +66,8 @@ jobs:
       - name: Run yamllint
         run: |
           set -euo pipefail
-          pip install --quiet yamllint
-          yamllint -d '{extends: default, rules: {line-length: disable, truthy: {check-keys: false}}}' .github/workflows/
+          mapfile -t FILES < <(git ls-files '*.yml' '*.yaml')
+          yamllint -d '{extends: default, rules: {line-length: disable, truthy: {check-keys: false}}}' "${FILES[@]}"
 
   gitleaks:
     name: gitleaks
@@ -97,13 +84,58 @@ jobs:
         run: |
           set -euo pipefail
           . .github/tool-versions.env
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
-          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
-          tar xz -C /tmp -f /tmp/gitleaks.tgz gitleaks
-          /tmp/gitleaks detect --source . --redact --no-banner
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tgz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          CFG=()
+          if [ -f .gitleaks.toml ]; then CFG=(--config .gitleaks.toml); fi
+          "$RUNNER_TEMP/gitleaks" detect --source . "${CFG[@]}" --redact --no-banner
+
+  tool-versions-sync:
+    name: tool-versions-sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Check tool-versions.env and ucqcs.yml agree
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          env_file = {}
+          for raw in pathlib.Path(".github/tool-versions.env").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if line and not line.startswith("#"):
+                  key, value = line.split("=", 1)
+                  env_file[key] = value
+
+          wf = pathlib.Path(".github/workflows/ucqcs.yml").read_text(encoding="utf-8")
+          block = re.search(r"^env:\n((?:  .*\n|\n)+)", wf, re.M)
+          wf_env = dict(re.findall(r"^  ([A-Z0-9_]+): (\S+)$", block.group(1), re.M)) if block else {}
+
+          errors = []
+          for key, value in env_file.items():
+              if wf_env.get(key) != value:
+                  errors.append(f"{key}: tool-versions.env={value!r} ucqcs.yml={wf_env.get(key)!r}")
+          for key in wf_env:
+              if key not in env_file:
+                  errors.append(f"{key}: présent dans ucqcs.yml mais absent de tool-versions.env")
+          for key in env_file:
+              if key.endswith("_SHA256") and not re.search(r"\$\{?" + key + r"\b", wf):
+                  errors.append(f"{key}: déclaré mais jamais utilisé dans ucqcs.yml (intégrité non vérifiée)")
+
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print(f"OK : {len(env_file)} entrées synchronisées")
+          PY
 
   gate-selftest:
-    name: gate-selftest (B2)
+    name: gate-selftest
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -112,24 +144,34 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Run gate self-test
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Run gate tests
         run: |
           set -euo pipefail
-          echo "gate-selftest (B2) placeholder: validates gate logic"
-          test -f .github/workflows/self-validate.yml
+          python -m pip install --quiet pytest==8.3.5 pyyaml==6.0.2
+          python -m pytest -q tests/ci-summary
+
+  ucqcs-selftest:
+    name: ucqcs-selftest
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ucqcs.yml
 
   self-validate-gate:
-    name: self-validate-gate (B3)
+    name: self-validate-gate
+    if: ${{ !cancelled() }}
+    needs: [actionlint, zizmor, yamllint, gitleaks, tool-versions-sync, gate-selftest, ucqcs-selftest]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: [actionlint, zizmor, pinact, yamllint, gitleaks, gate-selftest]
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
       - name: Gate
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
-          echo "All self-validate jobs passed."
+          echo "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # Aucun skip n'est légitime ici : tout job doit être en succès.
+          echo "$NEEDS_JSON" | jq -e 'all(.[]; .result == "success")' > /dev/null
