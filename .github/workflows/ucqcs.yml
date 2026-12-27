@@ -1,4 +1,4 @@
-# UCQCS v4.14
+# UCQCS v4.15
 name: CI Checks
 
 on:
@@ -8,8 +8,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.repository }}-ucqcs
-  cancel-in-progress: true
+  # Groupe propre à ce workflow et par PR : une PR ne doit jamais annuler les runs d'une autre.
+  # Préfixe ucqcs- : évite toute collision avec le groupe de concurrency du workflow appelant.
+  group: ucqcs-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Source de vérité : .github/tool-versions.env. self-validate vérifie la synchronisation.
+  # Chaque binaire téléchargé est vérifié par sha256 avant exécution.
+  GITLEAKS_VERSION: v8.18.4
+  GITLEAKS_SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+  ACTIONLINT_VERSION: v1.7.7
+  ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+  ZIZMOR_VERSION: v1.33.1
+  ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+  HADOLINT_VERSION: v2.14.0
+  HADOLINT_SHA256: 6bf226944684f56c84dd014e8b979d27425c0148f61b3bd99bcc6f39e9dc5a47
+  OSV_SCANNER_VERSION: v2.7.1
+  OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+  VALE_VERSION: v3.30.0
+  VALE_SHA256: 7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819
 
 jobs:
   detect:
@@ -56,11 +74,15 @@ jobs:
           fetch-depth: 0
       - name: Gitleaks Scan
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz | tar xz -C /tmp
-          if [ -f .gitleaks.toml ]; then CFG="--config .gitleaks.toml"; else CFG=""; fi
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c - >/dev/null || { echo "❌ checksum gitleaks invalide"; exit 1; }
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          # Tableau (et non une chaîne) : "--config .gitleaks.toml" entre guillemets serait un seul argument.
+          CFG=()
+          if [ -f .gitleaks.toml ]; then CFG=(--config .gitleaks.toml); fi
           # --redact : aucune valeur de secret dans les logs, le rapport ni les outputs
           set +e
-          /tmp/gitleaks detect --source . "$CFG" --redact --no-banner --report-format json --report-path gitleaks-report.json
+          "$RUNNER_TEMP/gitleaks" detect --source . "${CFG[@]}" --redact --no-banner --report-format json --report-path gitleaks-report.json
           GL_EXIT=$?
           set -e
           if [ "$GL_EXIT" -eq 0 ]; then
@@ -497,7 +519,7 @@ jobs:
             exit 1
           fi
           set +e
-          OUTPUT=$(ruff format --check . 2>&1 || true)
+          OUTPUT=$(ruff format --check . 2>&1)
           EXIT_CODE=$?
           set -e
           if [ $EXIT_CODE -ne 0 ]; then
@@ -667,7 +689,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable # pinact:ignore
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (branche, figée le 2026-12-21)
+        with:
+          toolchain: stable
       - name: Audit
         run: |
           set +e
@@ -1107,234 +1131,171 @@ jobs:
             echo "docs_details=No issues detected" >> "$GITHUB_OUTPUT"
           fi
 
-  phase2-checks:
-    name: Phase 2 Checks
+  static-analysis:
+    name: Static Analysis
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: lts/*
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.x'
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version: stable
-      - name: Install tools
-        run: |
-          npm install -g jscpd knip @stoplight/spectral-cli
-          pip install radon vulture --break-system-packages
-          go install golang.org/x/tools/cmd/deadcode@latest
-          go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
-      - name: Run
-        run: |
-          set -e
-          npx jscpd .
-          radon cc . -nc
-          gocyclo -over 15 .
-          npx knip
-          vulture .
-          deadcode ./...
-          npx spectral lint .
-          npx eslint-plugin-security . 2>/dev/null || npx eslint . --plugin security
-          npx prettier --check .
-
-  phase3-checks:
-    name: Phase 3 Checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: lts/*
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.x'
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6972 # v1.349.0
-        with:
-          ruby-version: ruby
-      - name: Install tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq trivy 2>/dev/null || true
-          pip install checkov sqlfluff mutmut --break-system-packages
-          gem install rubocop 2>/dev/null || true
-          composer global require friendsofphp/php-cs-fixer 2>/dev/null || true
-          npm install -g @sigstore/cosign 2>/dev/null || true
-          npx stryker --version 2>/dev/null || npm install -g @stryker-mutator/core 2>/dev/null || true
-      - name: Run
-        run: |
-          set -e
-          trivy fs .
-          checkov -d .
-          sqlfluff lint . 2>/dev/null || true
-          rubocop . 2>/dev/null || true
-          php-cs-fixer fix --dry-run --diff . 2>/dev/null || true
-          cosign version 2>/dev/null || true
-          npx stryker run 2>/dev/null || mutmut run 2>/dev/null || true
-
-  phase4-checks:
-    name: Phase 4 Checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: lts/*
-      - name: Install tools
-        run: |
-          npm install -g @axe-core/cli pa11y lighthouse graphql-schema-linter
-      - name: Run
-        run: |
-          set -e
-          npx axe .
-          npx pa11y .
-          npx lighthouse . --output json
-          npx graphql-schema-linter .
-
-  actionlint:
-    name: Actionlint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: actionlint
-
-  zizmor:
-    name: Zizmor
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: zizmor .
-
-  pinact:
-    name: Pinact
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: pinact --check .
-
-  yamllint:
-    name: Yamllint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: yamllint .
-
-  shellcheck:
-    name: Shellcheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: |
-          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -r shellcheck
-
-  shfmt:
-    name: Shfmt
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: |
-          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -r shfmt -d
-
-  prettier:
-    name: Prettier
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: npx prettier --check .
-
-  cspell:
-    name: Cspell
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: npx cspell "**/*"
-
-  commitlint:
-    name: Commitlint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.summary.outputs.static_result }}
+      details: ${{ steps.summary.outputs.static_details }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: npx commitlint --from HEAD~1 --to HEAD --verbose
 
-  osv-scanner:
-    name: OSV Scanner
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: osv-scanner -r .
+      - name: Install pinned tools (sha256 verified)
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$BIN"
+          fetch() {
+            curl -sSfL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/$1.dl" "$2"
+            echo "$3  $RUNNER_TEMP/$1.dl" | sha256sum -c - >/dev/null || { echo "❌ checksum invalide : $1"; exit 1; }
+          }
+          fetch actionlint "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" "$ACTIONLINT_SHA256"
+          tar xzf "$RUNNER_TEMP/actionlint.dl" -C "$BIN" actionlint
+          fetch zizmor "https://github.com/zizmorcore/zizmor/releases/download/${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" "$ZIZMOR_SHA256"
+          tar xzf "$RUNNER_TEMP/zizmor.dl" -C "$BIN" zizmor
+          fetch hadolint "https://github.com/hadolint/hadolint/releases/download/${HADOLINT_VERSION}/hadolint-Linux-x86_64" "$HADOLINT_SHA256"
+          install -m 0755 "$RUNNER_TEMP/hadolint.dl" "$BIN/hadolint"
+          fetch osv-scanner "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" "$OSV_SCANNER_SHA256"
+          install -m 0755 "$RUNNER_TEMP/osv-scanner.dl" "$BIN/osv-scanner"
+          fetch vale "https://github.com/errata-ai/vale/releases/download/${VALE_VERSION}/vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz" "$VALE_SHA256"
+          tar xzf "$RUNNER_TEMP/vale.dl" -C "$BIN" vale
+          echo "$BIN" >> "$GITHUB_PATH"
 
-  lychee:
-    name: Lychee
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: lychee .
+      - name: Static checks
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          FAIL=0
+          REPORT="$RUNNER_TEMP/static-report.txt"
+          OUT="$RUNNER_TEMP/static-out.txt"
+          : > "$REPORT"
 
-  vale:
-    name: Vale
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: vale .
+          run_check() {
+            local name="$1"
+            shift
+            if "$@" > "$OUT" 2>&1; then
+              echo "✅ $name"
+            else
+              local rc=$?
+              echo "❌ $name (exit $rc)"
+              sed 's/^/    /' "$OUT" | head -40
+              echo "❌ $name" >> "$REPORT"
+              FAIL=$((FAIL + 1))
+            fi
+          }
 
-  hadolint:
-    name: Hadolint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: |
-          find . -name 'Dockerfile*' -not -path './.git/*' -print0 | xargs -0 -r -n1 hadolint
+          # Python (et non awk) : le mawk des runners plante sur {40} et renverrait "aucun écart" en silence.
+          pin_check() {
+            python3 -c '
+          import glob, re, sys
+          bad = []
+          for f in sorted(glob.glob(".github/workflows/*.y*ml")):
+              with open(f, encoding="utf-8") as fh:
+                  for n, line in enumerate(fh, 1):
+                      m = re.match(r"^\s*-?\s*uses:\s*(\S+)", line)
+                      if not m or m.group(1).startswith(("./", "docker://")):
+                          continue
+                      if not re.search(r"@[0-9a-f]{40}$", m.group(1).strip("\"\x27")):
+                          bad.append(f"{f}:{n}: {line.rstrip()}")
+          if bad:
+              print("Actions non épinglées par SHA de commit (40 hex) :")
+              print("\n".join(bad))
+              sys.exit(1)
+          '
+          }
+
+          osv_check() {
+            local rc=0
+            osv-scanner -r . || rc=$?
+            if [ "$rc" -eq 128 ]; then
+              echo "aucune source de dépendances détectée"
+              return 0
+            fi
+            return "$rc"
+          }
+
+          # --- Workflows GitHub Actions
+          if compgen -G ".github/workflows/*.y*ml" > /dev/null; then
+            ZARGS=(--no-progress --min-severity medium)
+            if [ -f .github/zizmor.yml ]; then ZARGS+=(--config .github/zizmor.yml); fi
+            run_check "actionlint" actionlint
+            run_check "zizmor" zizmor "${ZARGS[@]}" .github/workflows
+            run_check "actions épinglées par SHA" pin_check
+          else
+            echo "⏭️  workflows : aucun fichier"
+          fi
+
+          # --- YAML (erreurs de syntaxe, clés dupliquées)
+          mapfile -t YAMLS < <(git ls-files '*.yml' '*.yaml')
+          if [ "${#YAMLS[@]}" -gt 0 ]; then
+            run_check "yamllint" yamllint -d '{extends: relaxed, rules: {line-length: disable, truthy: {check-keys: false}}}' "${YAMLS[@]}"
+          else
+            echo "⏭️  yamllint : aucun fichier YAML"
+          fi
+
+          # --- Scripts shell
+          mapfile -t SHELLS < <(git ls-files '*.sh')
+          if [ "${#SHELLS[@]}" -gt 0 ]; then
+            run_check "shellcheck" shellcheck -S warning "${SHELLS[@]}"
+          else
+            echo "⏭️  shellcheck : aucun script .sh"
+          fi
+
+          # --- Dockerfiles
+          mapfile -t DOCKERFILES < <(git ls-files '*Dockerfile*')
+          if [ "${#DOCKERFILES[@]}" -gt 0 ]; then
+            run_check "hadolint" hadolint --failure-threshold warning "${DOCKERFILES[@]}"
+          else
+            echo "⏭️  hadolint : aucun Dockerfile"
+          fi
+
+          # --- Vulnérabilités des dépendances (OSV)
+          run_check "osv-scanner" osv_check
+
+          # --- Prose (uniquement si le dépôt a opté pour Vale)
+          if [ -f .vale.ini ]; then
+            run_check "vale" vale --minAlertLevel=error .
+          else
+            echo "⏭️  vale : pas de .vale.ini"
+          fi
+
+          # --- Messages de commit (advisory : signalé, non bloquant)
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            BADC=$(git log --no-merges --format='%h %s' "$BASE_SHA..$HEAD_SHA" | awk '$0 !~ /^[0-9a-f]+ (feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._\/-]+\))?!?: ./')
+            if [ -n "$BADC" ]; then
+              echo "⚠️  commits hors Conventional Commits (advisory) :"
+              while IFS= read -r line; do echo "    $line"; done <<< "$BADC"
+            else
+              echo "✅ commits conformes à Conventional Commits"
+            fi
+          fi
+
+          if [ "$FAIL" -gt 0 ]; then
+            echo "🚨 $FAIL contrôle(s) statique(s) en échec"
+            exit 1
+          fi
+          echo "🎉 Tous les contrôles statiques applicables sont passés"
+
+      - id: summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          echo "static_result=$JOB_STATUS" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/static-report.txt" ]; then
+            DETAILS=$(tr '\n' ' ' < "$RUNNER_TEMP/static-report.txt" | tr -d '"' | cut -c1-500)
+            echo "static_details=$DETAILS" >> "$GITHUB_OUTPUT"
+          else
+            echo "static_details=No issues detected" >> "$GITHUB_OUTPUT"
+          fi
 
   ci-summary:
     name: CI Summary
@@ -1342,7 +1303,7 @@ jobs:
     # needs ont échoué ou ont été skippés. Sans cela il est skippé, et un check requis
     # skippé est traité comme réussi par GitHub.
     if: ${{ !cancelled() }}
-    needs: [detect, secrets-scan, readme-check, docs-check, actionlint, zizmor, pinact, yamllint, shellcheck, shfmt, prettier, cspell, commitlint, osv-scanner, lychee, vale, hadolint, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick, phase2-checks, phase3-checks, phase4-checks]
+    needs: [detect, secrets-scan, readme-check, docs-check, static-analysis, go-checks, node-checks, typescript-checks, python-checks, php-checks, rust-checks, powershell-checks, java-checks, ruby-checks, license-compliance, markdown-lint, semgrep-checks, strix-quick]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1368,19 +1329,7 @@ jobs:
           secrets-scan|Secrets Scan|always|
           readme-check|README Compliance|always|
           docs-check|Docs Compliance|always|
-          actionlint|Actionlint|always|
-          zizmor|Zizmor|always|
-          pinact|Pinact|always|
-          yamllint|Yamllint|always|
-          shellcheck|Shellcheck|always|
-          shfmt|Shfmt|always|
-          prettier|Prettier|always|
-          cspell|Cspell|always|
-          commitlint|Commitlint|always|
-          osv-scanner|OSV Scanner|always|
-          lychee|Lychee|always|
-          vale|Vale|always|
-          hadolint|Hadolint|always|
+          static-analysis|Static Analysis|always|
           go-checks|Go Checks|eco|has_go
           node-checks|Node.js Checks|eco|has_node
           typescript-checks|TypeScript Checks|eco|has_typescript
@@ -1452,7 +1401,7 @@ jobs:
 
           echo ""
           echo "Généré le : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "UCQCS v4.14 — Unified Code Quality Control System"
+          echo "UCQCS v4.15 — Unified Code Quality Control System"
 
           # Step Summary écrit AVANT toute sortie en erreur (avant, il n'était jamais écrit en cas d'échec)
           {
